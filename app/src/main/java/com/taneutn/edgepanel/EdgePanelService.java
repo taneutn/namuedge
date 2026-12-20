@@ -1,0 +1,367 @@
+package com.taneutn.edgepanel;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.view.ContextThemeWrapper;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.widget.Toast;
+
+public class EdgePanelService extends Service {
+
+    private static final String CHANNEL_ID = "edge_panel_service";
+    private static final int NOTIF_ID = 1001;
+    private static volatile boolean running = false;
+
+    public static boolean isRunning() { return running; }
+
+    private WindowManager wm;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private HandleView handleView;
+    private WindowManager.LayoutParams handleParams;
+    private int handleHeightPx;
+    private boolean handleRight;
+
+    private PanelView panelView;
+    private boolean panelRight;
+    private boolean panelClosing;
+
+    private int screenW, screenH;
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefListener =
+            new SharedPreferences.OnSharedPreferenceChangeListener() {
+                @Override
+                public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+                    if (Prefs.KEY_FAVORITES.equals(key) || Prefs.KEY_FAVORITES_SET.equals(key)) return;
+                    handler.post(() -> applyPrefsChanged(key));
+                }
+            };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        running = true;
+        Prefs.shared(this).registerOnSharedPreferenceChangeListener(prefListener);
+
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        createNotificationChannel();
+        Notification notif = buildNotification();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIF_ID, notif);
+        }
+        updateScreenBounds();
+        syncOverlayState();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "STOP".equals(intent.getAction())) {
+            Prefs.setEnabled(this, false);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        syncOverlayState();
+        return START_STICKY;
+    }
+
+    private void createNotificationChannel() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Edge 패널 서비스", NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription("엣지 패널 핸들과 오버레이를 유지합니다.");
+        ch.setShowBadge(false);
+        nm.createNotificationChannel(ch);
+    }
+
+    private Notification buildNotification() {
+        Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_edge)
+                .setColor(0xFF5C9BFF)
+                .setContentTitle("Edge 패널")
+                .setContentText("엣지 패널이 실행 중입니다")
+                .setContentIntent(pi)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .build();
+    }
+
+    private void applyPrefsChanged(String key) {
+        if (!Prefs.isEnabled(this)) {
+            stopSelf();
+            return;
+        }
+        updateScreenBounds();
+        syncOverlayState();
+        if (panelView != null) {
+            if (Prefs.KEY_SIDE.equals(key)) {
+                panelRight = Prefs.isRightSide(this);
+                panelView.setRightSide(panelRight);
+            }
+            if (Prefs.KEY_PANEL_APPS.equals(key) || Prefs.KEY_PANEL_MUSIC.equals(key) || Prefs.KEY_PANEL_TOOLS.equals(key)) {
+                panelView.refreshFromPrefs();
+            }
+        }
+    }
+
+    private void updateScreenBounds() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Rect b = wm.getCurrentWindowMetrics().getBounds();
+                screenW = b.width();
+                screenH = b.height();
+            } else {
+                DisplayMetrics dm = new DisplayMetrics();
+                wm.getDefaultDisplay().getRealMetrics(dm);
+                screenW = dm.widthPixels;
+                screenH = dm.heightPixels;
+            }
+        } catch (Exception e) {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            screenW = dm.widthPixels;
+            screenH = dm.heightPixels;
+        }
+    }
+
+    private boolean isLandscape() {
+        int o = getResources().getConfiguration().orientation;
+        return o == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    private boolean shouldShowHandle() {
+        if (!Prefs.isEnabled(this) || !Settings.canDrawOverlays(this)) return false;
+        if (isLandscape() && !Prefs.isLandscapeEnabled(this)) return false;
+        return true;
+    }
+
+    private void syncOverlayState() {
+        if (!Prefs.isEnabled(this) || !Settings.canDrawOverlays(this)) {
+            removeHandle();
+            closePanel();
+            return;
+        }
+        if (!shouldShowHandle()) {
+            removeHandle();
+            if (isLandscape() && !Prefs.isLandscapeEnabled(this)) closePanel();
+            return;
+        }
+        addOrUpdateHandle();
+        if (panelView != null) {
+            boolean right = Prefs.isRightSide(this);
+            if (panelRight != right) {
+                panelRight = right;
+                panelView.setRightSide(right);
+            }
+        }
+    }
+
+    private void addOrUpdateHandle() {
+        boolean right = Prefs.isRightSide(this);
+        int color = Prefs.getHandleColor(this);
+        int handleW = Ui.dp(this, 28);
+        int baseH = Ui.dp(this, 64);
+        int handleH = Math.max(Ui.dp(this, 40), Math.round(baseH * Prefs.getHandleSize(this)));
+
+        if (handleView != null && handleParams != null && handleHeightPx == handleH && handleRight == right) {
+            handleView.setState(right, color);
+            handleParams.x = right ? screenW - handleW : 0;
+            int minY = Ui.dp(this, 28);
+            int maxY = Math.max(minY, screenH - handleH - Ui.dp(this, 28));
+            int y = Math.round((screenH - handleH) * Prefs.getHandleY(this));
+            y = Math.max(minY, Math.min(maxY, y));
+            handleParams.y = y;
+            handleView.setWindowY(y);
+            try { wm.updateViewLayout(handleView, handleParams); } catch (Exception ignored) {}
+            return;
+        }
+
+        removeHandle();
+        HandleView hv = new HandleView(this);
+        hv.setState(right, color);
+        hv.setListener(new HandleView.Listener() {
+            @Override public void onHandleOpenRequested() { showPanel(); }
+            @Override public int onHandleDragTo(int proposedWindowY) {
+                if (handleView == null || handleParams == null) return proposedWindowY;
+                int minY = Ui.dp(EdgePanelService.this, 28);
+                int maxY = Math.max(minY, screenH - handleParams.height - Ui.dp(EdgePanelService.this, 28));
+                int y = Math.max(minY, Math.min(maxY, proposedWindowY));
+                handleParams.y = y;
+                try { wm.updateViewLayout(handleView, handleParams); } catch (Exception ignored) {}
+                handleView.setWindowY(y);
+                return y;
+            }
+            @Override public void onHandleDragFinished() {
+                if (handleParams != null) {
+                    float frac = (float) handleParams.y / Math.max(1, screenH - handleParams.height);
+                    Prefs.setHandleY(EdgePanelService.this, frac);
+                }
+            }
+            @Override public void onHandleLongPress() {
+                if (!Prefs.isLongPressAi(EdgePanelService.this)) return;
+                if (!AppRepository.launchAiSelect(EdgePanelService.this)) {
+                    Toast.makeText(EdgePanelService.this, "AI 셀렉트를 찾을 수 없습니다.", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
+        int minY = Ui.dp(this, 28);
+        int maxY = Math.max(minY, screenH - handleH - Ui.dp(this, 28));
+        int y = Math.round((screenH - handleH) * Prefs.getHandleY(this));
+        y = Math.max(minY, Math.min(maxY, y));
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                handleW, handleH,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = right ? screenW - handleW : 0;
+        lp.y = y;
+        hv.setWindowY(y);
+        try {
+            wm.addView(hv, lp);
+        } catch (Exception e) {
+            return;
+        }
+        handleView = hv;
+        handleParams = lp;
+        handleHeightPx = handleH;
+        handleRight = right;
+    }
+
+    private void removeHandle() {
+        if (handleView != null) {
+            try { wm.removeView(handleView); } catch (Exception ignored) {}
+        }
+        handleView = null;
+        handleParams = null;
+        handleHeightPx = 0;
+    }
+
+    private void showPanel() {
+        if (panelView != null || panelClosing) return;
+        if (!Prefs.isEnabled(this) || !Settings.canDrawOverlays(this)) return;
+        panelRight = Prefs.isRightSide(this);
+        Context themed = new ContextThemeWrapper(this, android.R.style.Theme_Material_NoActionBar);
+        PanelView pv = new PanelView(themed, panelRight, new PanelView.Callback() {
+            @Override public void onCloseRequested() { closePanel(); }
+            @Override public void launchApp(AppRepository.AppEntry entry) {
+                boolean ok = AppRepository.launch(EdgePanelService.this, entry);
+                if (!ok) Toast.makeText(EdgePanelService.this, "앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show();
+                closePanel();
+            }
+            @Override public void openIntent(Intent intent) {
+                try {
+                    Intent i = new Intent(intent);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception e) {
+                    Toast.makeText(EdgePanelService.this, "화면을 열 수 없습니다.", Toast.LENGTH_SHORT).show();
+                }
+                closePanel();
+            }
+            @Override public void openMainSettings() {
+                try {
+                    Intent i = new Intent(EdgePanelService.this, MainActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    startActivity(i);
+                } catch (Exception ignored) {}
+                closePanel();
+            }
+        });
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = 0;
+        lp.y = 0;
+        try {
+            wm.addView(pv, lp);
+        } catch (Exception e) {
+            Toast.makeText(this, "엣지 패널을 표시할 수 없습니다.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        panelView = pv;
+        pv.animateIn(panelRight);
+    }
+
+    private void closePanel() {
+        if (panelView == null) return;
+        final PanelView pv = panelView;
+        panelView = null;
+        panelClosing = true;
+        boolean right = panelRight;
+        pv.animateOut(right, () -> {
+            panelClosing = false;
+            try {
+                if (pv.getParent() != null) wm.removeView(pv);
+            } catch (Exception ignored) {}
+        });
+    }
+
+    private void removePanelImmediate() {
+        if (panelView != null) {
+            try { if (panelView.getParent() != null) wm.removeView(panelView); } catch (Exception ignored) {}
+            panelView = null;
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        handler.post(() -> {
+            updateScreenBounds();
+            syncOverlayState();
+            if (panelView != null) {
+                panelRight = Prefs.isRightSide(this);
+                panelView.setRightSide(panelRight);
+            }
+        });
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        try { Prefs.shared(this).unregisterOnSharedPreferenceChangeListener(prefListener); } catch (Exception ignored) {}
+        handler.removeCallbacksAndMessages(null);
+        removeHandle();
+        removePanelImmediate();
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}

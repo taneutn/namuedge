@@ -1,0 +1,102 @@
+# Edge 패널 (ZUI / Android용 독립 APK)
+
+One UI 9 스타일의 **독립 엣지 패널 앱**입니다. 루팅이나 프레임워크 패치 없이 ZUI를 포함한 일반 Android 기기에서 동작합니다.
+
+- 패키지: `com.taneutn.edgepanel`
+- 최소 Android: 10 (API 29)
+- 대상 Android: 16 (API 36) / Android 17(ZUI) 동작
+- 언어: Java (Android SDK 표준 위젯만 사용, 외부 라이브러리 없음)
+
+![설정 화면](docs/screenshots/settings.png)
+![앱 패널](docs/screenshots/panel-apps.png)
+
+## 주요 기능
+
+- **엣지 핸들**: 화면 왼쪽/오른쪽 가장자리에 표시. 세로 드래그로 위치 이동, 안쪽으로 스와이프하거나 탭하면 패널 열림.
+- **엣지 패널**: 화면 가장자리에서 슬라이드되어 나오는 둥근 패널. 좌우 스와이프로 패널 전환, 바깥 탭으로 닫기.
+- **패널 종류**
+  - **앱**: 설치된 앱 그리드. 즐겨찾기 편집(최대 원하는 만큼 선택), 전체 앱 보기.
+  - **Music**: 재생 중인 음악의 앨범 아트·제목·아티스트·재생 컨트롤·진행바 표시 (알림 접근 권한 필요, MediaSession 사용).
+  - **도구**: 설정·Wi‑Fi·블루투스·소리·디스플레이·배터리·앱·홈 바로가기.
+- **설정 화면** (One UI 9 스타일)
+  - 사용 중 스위치
+  - 패널 선택 (앱 / Music / 도구)
+  - 핸들 위치(왼쪽/오른쪽), 세로 위치, 크기, 색상
+  - 표시할 화면, 가로 모드에서 사용
+  - 길게 눌러 AI 셀렉트 실행 (기기에 AI Select/스마트 셀렉트 앱이 있으면 실행)
+  - 권한 상태 표시 및 바로가기
+- **백그라운드 유지**: 포그라운드 서비스 + 부팅 시 자동 시작(권한 허용 시)
+- **업데이트 확인**: GitHub Releases 최신 버전을 확인하고 새 버전 APK를 내려받아 기존 앱 위에 설치
+
+## 설치
+
+1. [Releases](../../releases/latest)에서 최신 `edge-panel-vX.Y.Z.apk`를 내려받습니다.
+2. APK를 설치합니다. (출처를 알 수 없는 앱 설치 허용 필요)
+3. 앱을 열고 **다른 앱 위에 표시** 권한을 허용합니다. → 엣지 핸들이 화면 가장자리에 나타납니다.
+4. 선택 권한
+   - **알림 권한**: 포그라운드 서비스 알림 표시
+   - **알림 접근 (Music 패널)**: 재생 중인 음악 정보 표시
+5. 제조사 절전 정책으로 서비스가 종료되지 않도록 배터리 최적화 예외를 허용하는 것을 권장합니다.
+
+## 업데이트
+
+- 앱 설정 화면 맨 아래 **업데이트 확인**을 누르면 GitHub Releases의 최신 버전과 현재 버전을 비교합니다.
+- 새 버전이 있으면 **업데이트** 버튼으로 APK를 내려받아 기존 앱 위에 설치합니다.
+- 모든 릴리스는 동일한 릴리스 키로 서명되므로 삭제하지 않고 업데이트할 수 있습니다.
+- 새 버전 배포(관리자): `app/build.gradle`의 `versionCode`/`versionName`을 올리고 커밋 후 태그를 푸시하면 GitHub Actions가 서명된 APK를 빌드해 Release에 자동 업로드합니다.
+
+```bash
+# 예: v1.0.1 배포
+# app/build.gradle: versionCode 2, versionName '1.0.1'
+git commit -am "release v1.0.1"
+git tag v1.0.1
+git push origin main --tags
+```
+
+## 빌드
+
+필요 환경: JDK 17 이상, Android SDK Platform 36 / Build-Tools 36.0.0
+
+```bash
+./gradlew assembleDebug
+# 릴리스 서명 빌드: 루트에 keystore.properties 필요 (keystore.properties.example 참고)
+./gradlew assembleRelease
+```
+
+- 결과물: `app/build/outputs/apk/debug/app-debug.apk`, `app/build/outputs/apk/release/app-release.apk`
+- 릴리스 서명 정보(`keystore.properties`, `keystore/`)는 저장소에 커밋하지 않습니다. GitHub Actions에서는 Secrets(`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`)로 주입합니다.
+
+## 권한 설명
+
+| 권한 | 용도 |
+|---|---|
+| `SYSTEM_ALERT_WINDOW` | 화면 가장자리 핸들·패널 오버레이 표시 |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | 오버레이 유지용 포그라운드 서비스 |
+| `POST_NOTIFICATIONS` | 포그라운드 서비스 알림 |
+| `RECEIVE_BOOT_COMPLETED` | 재부팅 후 자동 시작(선택) |
+| `INTERNET` | GitHub Releases 업데이트 확인 |
+| 알림 접근(NotificationListenerService) | Music 패널의 MediaSession 정보 읽기 |
+| `VIBRATE` | 핸들 길게 누르기 피드백 |
+
+앱은 광고·분석 도구를 포함하지 않으며, 설치된 앱 목록은 기기 안에서만 앱 패널 표시용으로 사용합니다.
+
+## 구조
+
+```
+app/src/main/java/com/taneutn/edgepanel/
+  MainActivity.java          설정 화면
+  EdgePanelService.java      오버레이 핸들·패널 서비스
+  PanelView.java             패널 UI (앱/Music/도구)
+  HandleView.java            엣지 핸들 뷰
+  HandlePreviewView.java     설정 미리보기
+  MusicSessionHelper.java    MediaSession 연동
+  EdgeNotificationListener.java
+  AppRepository.java         설치 앱 목록/실행
+  UpdateChecker.java         GitHub Releases 업데이트 확인
+  Prefs.java / Ui.java / TransportButton.java / BootReceiver.java
+```
+
+## 참고
+
+- 본 앱은 삼성 One UI 9의 순정 엣지 패널 바이너리를 이식한 것이 아니라, 동작·디자인을 참고해 독립적으로 구현한 앱입니다. 삼성 및 기기 제조사와 무관합니다.
+- Music 패널은 Android MediaSession을 사용하므로 삼성 뮤직뿐 아니라 MediaSession을 지원하는 음악 앱이면 표시됩니다.

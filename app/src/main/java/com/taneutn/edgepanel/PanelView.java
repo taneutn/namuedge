@@ -1,0 +1,909 @@
+package com.taneutn.edgepanel;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.PlaybackState;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.widget.CheckBox;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+public class PanelView extends FrameLayout {
+
+    public interface Callback {
+        void onCloseRequested();
+        void launchApp(AppRepository.AppEntry entry);
+        void openIntent(Intent intent);
+        void openMainSettings();
+    }
+
+    private static class Page {
+        final String id;
+        Page(String id) { this.id = id; }
+    }
+
+    private static class ToolItem {
+        final String label, glyph;
+        final int color;
+        final Intent intent;
+        ToolItem(String label, String glyph, int color, Intent intent) {
+            this.label = label; this.glyph = glyph; this.color = color; this.intent = intent;
+        }
+    }
+
+    private final Context ctx;
+    private final Callback cb;
+    private boolean rightSide;
+    private final int panelWidthPx;
+    private final int gridColumns;
+
+    private final FrameLayout safeArea;
+    private final FrameLayout card;
+    private final FrameLayout contentHost;
+    private final LinearLayout dotsRow;
+    private final List<Page> pages = new ArrayList<>();
+    private int pageIndex;
+    private String currentPageId;
+
+    private boolean editMode;
+    private boolean showAllApps;
+    private final Set<String> workingFavorites = new HashSet<>();
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final MusicSessionHelper musicHelper;
+    private MediaController currentController;
+    private boolean musicPagePermission;
+    private boolean musicPageHasController;
+    private String lastMusicKey = "";
+    private ProgressBar musicProgress;
+    private TextView musicTimeCur, musicTimeDur;
+    private TransportButton musicPlayPause;
+    private Runnable musicTickRunnable;
+
+    private float downX, downY;
+    private boolean interceptingSwipe;
+    private boolean downInsideCard;
+    private boolean touchDownOutside;
+
+    public PanelView(Context context, boolean rightSide, Callback callback) {
+        super(context);
+        this.ctx = context;
+        this.cb = callback;
+        this.rightSide = rightSide;
+        setBackgroundColor(0x38000000);
+        setClickable(true);
+
+        int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
+        int desired = Ui.dp(ctx, 392);
+        int minW = Ui.dp(ctx, 300);
+        panelWidthPx = Math.min(desired, Math.max(minW, (int) (screenW * 0.58f)));
+        gridColumns = panelWidthPx >= Ui.dp(ctx, 350) ? 4 : 3;
+
+        safeArea = new FrameLayout(ctx);
+        addView(safeArea, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        card = new FrameLayout(ctx);
+        GradientDrawable cardBg = Ui.rounded(0xF21C1C1F, 30f, ctx);
+        card.setBackground(cardBg);
+        card.setClipToOutline(true);
+        card.setElevation(Ui.dp(ctx, 14));
+        card.setClickable(true);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(panelWidthPx, LayoutParams.MATCH_PARENT);
+        int edge = Ui.dp(ctx, 8), vertical = Ui.dp(ctx, 18);
+        clp.setMargins(edge, vertical, edge, vertical);
+        clp.gravity = Gravity.CENTER_VERTICAL | (rightSide ? Gravity.END : Gravity.START);
+        safeArea.addView(card, clp);
+
+        LinearLayout cardContent = new LinearLayout(ctx);
+        cardContent.setOrientation(LinearLayout.VERTICAL);
+        cardContent.setPadding(0, Ui.dp(ctx, 20), 0, Ui.dp(ctx, 4));
+        card.addView(cardContent, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        contentHost = new FrameLayout(ctx);
+        LinearLayout.LayoutParams hostLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
+        cardContent.addView(contentHost, hostLp);
+
+        dotsRow = new LinearLayout(ctx);
+        dotsRow.setOrientation(LinearLayout.HORIZONTAL);
+        dotsRow.setGravity(Gravity.CENTER);
+        dotsRow.setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 10));
+        cardContent.addView(dotsRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                safeArea.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                safeArea.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+
+        musicHelper = new MusicSessionHelper(ctx, handler);
+        musicHelper.setListener(new MusicSessionHelper.Listener() {
+            @Override public void onSessionsChanged() {
+                handler.post(() -> {
+                    if ("music".equals(currentPageId) && !editMode) buildCurrentPage();
+                });
+            }
+            @Override public void onMetadataChanged() {
+                handler.post(() -> {
+                    if ("music".equals(currentPageId) && !editMode) buildCurrentPage();
+                });
+            }
+            @Override public void onPlaybackStateChanged() {
+                handler.post(() -> {
+                    if ("music".equals(currentPageId) && !editMode) {
+                        currentController = musicHelper.getController();
+                        updateMusicProgress();
+                    }
+                });
+            }
+        });
+
+        buildPages();
+        showPage(0, 0);
+    }
+
+    public void setRightSide(boolean right) {
+        if (rightSide == right) return;
+        rightSide = right;
+        FrameLayout.LayoutParams clp = (FrameLayout.LayoutParams) card.getLayoutParams();
+        clp.gravity = Gravity.CENTER_VERTICAL | (right ? Gravity.END : Gravity.START);
+        card.setLayoutParams(clp);
+    }
+
+    public void refreshFromPrefs() {
+        buildPages();
+        editMode = false;
+        currentPageId = null;
+        showPage(Math.min(pageIndex, Math.max(0, pages.size() - 1)), 0);
+    }
+
+    private void buildPages() {
+        pages.clear();
+        if (Prefs.isPanelApps(ctx)) pages.add(new Page("apps"));
+        if (Prefs.isPanelMusic(ctx)) pages.add(new Page("music"));
+        if (Prefs.isPanelTools(ctx)) pages.add(new Page("tools"));
+        if (pageIndex >= pages.size()) pageIndex = Math.max(0, pages.size() - 1);
+        if (pageIndex < 0) pageIndex = 0;
+    }
+
+    private void showPage(int idx, int direction) {
+        cancelMusicTick();
+        if (pages.isEmpty()) {
+            pageIndex = 0;
+            currentPageId = null;
+            editMode = false;
+            showAllApps = false;
+            buildEmptyPage();
+            updateDots();
+            return;
+        }
+        int n = pages.size();
+        pageIndex = ((idx % n) + n) % n;
+        currentPageId = pages.get(pageIndex).id;
+        editMode = false;
+        showAllApps = false;
+        buildCurrentPage();
+        updateDots();
+        if (direction != 0) {
+            contentHost.animate().cancel();
+            contentHost.setTranslationX(direction * Ui.dp(ctx, 52));
+            contentHost.setAlpha(0f);
+            contentHost.animate().translationX(0f).alpha(1f).setDuration(190).start();
+        }
+    }
+
+    private void updateDots() {
+        dotsRow.removeAllViews();
+        if (pages.size() <= 1) {
+            dotsRow.setVisibility(pages.isEmpty() ? View.GONE : View.INVISIBLE);
+            return;
+        }
+        dotsRow.setVisibility(View.VISIBLE);
+        for (int i = 0; i < pages.size(); i++) {
+            View dot = new View(ctx);
+            int size = Ui.dp(ctx, i == pageIndex ? 8 : 6);
+            dot.setBackground(Ui.circle(i == pageIndex ? 0xFFFFFFFF : 0x66FFFFFF, ctx));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.setMargins(Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4), 0);
+            lp.gravity = Gravity.CENTER_VERTICAL;
+            dotsRow.addView(dot, lp);
+        }
+    }
+
+    private ScrollView makeScroll() {
+        ScrollView sv = new ScrollView(ctx);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setClipToPadding(false);
+        return sv;
+    }
+
+    private void buildCurrentPage() {
+        cancelMusicTick();
+        contentHost.removeAllViews();
+        currentController = null;
+        musicProgress = null;
+        musicTimeCur = null;
+        musicTimeDur = null;
+        musicPlayPause = null;
+        if (currentPageId == null) {
+            buildEmptyPage();
+            return;
+        }
+        if ("apps".equals(currentPageId)) {
+            if (editMode) buildEditPage(); else buildAppsPage();
+        } else if ("music".equals(currentPageId)) {
+            buildMusicPage();
+        } else if ("tools".equals(currentPageId)) {
+            buildToolsPage();
+        }
+    }
+
+    private void buildEmptyPage() {
+        LinearLayout col = Ui.vertical(ctx);
+        col.setGravity(Gravity.CENTER);
+        col.setPadding(Ui.dp(ctx, 28), Ui.dp(ctx, 40), Ui.dp(ctx, 28), Ui.dp(ctx, 40));
+        TextView msg = Ui.text(ctx, "표시할 패널이 없습니다.\nEdge 패널 설정에서 패널을 켜 주세요.", 15f, Ui.TEXT_SUB, false);
+        msg.setGravity(Gravity.CENTER);
+        msg.setLineSpacing(Ui.dp(ctx, 4), 1f);
+        col.addView(msg);
+        TextView btn = Ui.pillButton(ctx, "설정 열기", Ui.ACCENT, Color.WHITE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(ctx, 22);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        btn.setOnClickListener(v -> cb.openMainSettings());
+        col.addView(btn, lp);
+        contentHost.addView(col, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    // ---------------------------------------------------------------------
+    // Apps page
+    // ---------------------------------------------------------------------
+
+    private void buildAppsPage() {
+        ScrollView sv = makeScroll();
+        LinearLayout col = Ui.vertical(ctx);
+        col.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 6), Ui.dp(ctx, 16), Ui.dp(ctx, 10));
+        sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        List<AppRepository.AppEntry> apps = showAllApps ? AppRepository.load(ctx) : AppRepository.getFavorites(ctx);
+        if (apps.isEmpty()) {
+            TextView empty = Ui.text(ctx, "표시할 앱이 없습니다.\n아래 편집에서 앱을 추가하세요.", 14f, Ui.TEXT_SUB, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setLineSpacing(Ui.dp(ctx, 4), 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Ui.dp(ctx, 60);
+            lp.bottomMargin = Ui.dp(ctx, 40);
+            col.addView(empty, lp);
+        } else {
+            addAppGrid(col, apps);
+        }
+
+        LinearLayout bar = Ui.horizontal(ctx);
+        bar.setGravity(Gravity.CENTER);
+        TextView edit = Ui.pillButton(ctx, "편집", 0xFF2A2A2F, 0xFFEDEDF0);
+        edit.setOnClickListener(v -> enterEditMode());
+        TextView all = Ui.pillButton(ctx, showAllApps ? "즐겨찾기" : "전체 앱", 0xFF2A2A2F, 0xFFEDEDF0);
+        all.setOnClickListener(v -> {
+            showAllApps = !showAllApps;
+            buildCurrentPage();
+        });
+        bar.addView(edit);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(ctx, 10), 1);
+        bar.addView(new View(ctx), gap);
+        bar.addView(all);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        barLp.gravity = Gravity.CENTER_HORIZONTAL;
+        barLp.topMargin = Ui.dp(ctx, 10);
+        barLp.bottomMargin = Ui.dp(ctx, 4);
+        col.addView(bar, barLp);
+
+        contentHost.addView(sv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    private void addAppGrid(LinearLayout parent, List<AppRepository.AppEntry> apps) {
+        int cols = gridColumns;
+        for (int i = 0; i < apps.size(); i += cols) {
+            LinearLayout row = Ui.horizontal(ctx);
+            row.setGravity(Gravity.TOP);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = Ui.dp(ctx, 16);
+            parent.addView(row, rlp);
+            for (int j = 0; j < cols; j++) {
+                if (i + j < apps.size()) {
+                    row.addView(makeAppItem(apps.get(i + j)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                } else {
+                    row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                }
+            }
+        }
+    }
+
+    private View makeAppItem(AppRepository.AppEntry entry) {
+        LinearLayout item = Ui.vertical(ctx);
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        item.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 6), Ui.dp(ctx, 2), Ui.dp(ctx, 6));
+        item.setBackground(Ui.clickable(0x00000000, 18f, ctx));
+        item.setClickable(true);
+
+        FrameLayout iconBox = new FrameLayout(ctx);
+        if (entry.icon != null) {
+            ImageView iv = new ImageView(ctx);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(entry.icon);
+            iconBox.addView(iv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        } else {
+            TextView fallback = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1),
+                    22f, Color.WHITE, true);
+            fallback.setGravity(Gravity.CENTER);
+            fallback.setBackground(Ui.rounded(0xFF4C6FFF, 17f, ctx));
+            iconBox.addView(fallback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
+        int iconSize = Ui.dp(ctx, gridColumns >= 4 ? 54 : 50);
+        item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
+
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, gridColumns >= 4 ? 11.5f : 12f, Ui.TEXT, false);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(1);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        llp.topMargin = Ui.dp(ctx, 7);
+        llp.leftMargin = Ui.dp(ctx, 1);
+        llp.rightMargin = Ui.dp(ctx, 1);
+        item.addView(label, llp);
+
+        item.setOnClickListener(v -> cb.launchApp(entry));
+        return item;
+    }
+
+    private void enterEditMode() {
+        workingFavorites.clear();
+        if (Prefs.isFavoritesSet(ctx)) {
+            workingFavorites.addAll(Prefs.getFavoritesRaw(ctx));
+        } else {
+            for (AppRepository.AppEntry e : AppRepository.defaultFavorites(ctx)) {
+                workingFavorites.add(e.packageName);
+            }
+        }
+        editMode = true;
+        buildCurrentPage();
+    }
+
+    private void buildEditPage() {
+        LinearLayout root = Ui.vertical(ctx);
+
+        LinearLayout header = Ui.horizontal(ctx);
+        header.setPadding(Ui.dp(ctx, 18), Ui.dp(ctx, 2), Ui.dp(ctx, 14), Ui.dp(ctx, 8));
+        TextView title = Ui.text(ctx, "앱 편집", 20f, Ui.TEXT, true);
+        header.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        TextView done = Ui.text(ctx, "완료", 15f, Ui.ACCENT, true);
+        done.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 4), Ui.dp(ctx, 6));
+        done.setBackground(Ui.clickable(0x00000000, 16f, ctx));
+        done.setOnClickListener(v -> {
+            editMode = false;
+            Prefs.setFavorites(ctx, workingFavorites);
+            buildCurrentPage();
+        });
+        header.addView(done);
+
+        TextView hint = Ui.text(ctx, "표시할 앱을 선택하세요", 12f, Ui.TEXT_SUB, false);
+        hint.setPadding(Ui.dp(ctx, 20), 0, Ui.dp(ctx, 20), Ui.dp(ctx, 8));
+        root.addView(header, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        root.addView(hint, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        ScrollView sv = makeScroll();
+        LinearLayout list = Ui.vertical(ctx);
+        list.setPadding(Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8), Ui.dp(ctx, 16));
+        sv.addView(list, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        ColorStateList cbTint = new ColorStateList(
+                new int[][]{ {android.R.attr.state_checked}, {-android.R.attr.state_checked} },
+                new int[]{ Ui.ACCENT, 0xFF7C7C86 });
+
+        for (AppRepository.AppEntry e : AppRepository.load(ctx)) {
+            LinearLayout row = Ui.horizontal(ctx);
+            row.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8));
+            row.setBackground(Ui.clickable(0x00000000, 14f, ctx));
+            row.setClickable(true);
+
+            ImageView icon = new ImageView(ctx);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (e.icon != null) icon.setImageDrawable(e.icon);
+            int s = Ui.dp(ctx, 38);
+            row.addView(icon, new LinearLayout.LayoutParams(s, s));
+
+            TextView label = Ui.text(ctx, e.label, 15f, Ui.TEXT, false);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+            llp.leftMargin = Ui.dp(ctx, 12);
+            row.addView(label, llp);
+
+            CheckBox check = new CheckBox(ctx);
+            check.setClickable(false);
+            check.setFocusable(false);
+            check.setButtonTintList(cbTint);
+            check.setChecked(workingFavorites.contains(e.packageName));
+            row.addView(check);
+
+            row.setOnClickListener(v -> {
+                if (workingFavorites.contains(e.packageName)) workingFavorites.remove(e.packageName);
+                else workingFavorites.add(e.packageName);
+                check.setChecked(workingFavorites.contains(e.packageName));
+                Prefs.setFavorites(ctx, workingFavorites);
+            });
+            list.addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
+        root.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+        contentHost.addView(root, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    // ---------------------------------------------------------------------
+    // Music page
+    // ---------------------------------------------------------------------
+
+    private void buildMusicPage() {
+        ScrollView sv = makeScroll();
+        LinearLayout col = Ui.vertical(ctx);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), Ui.dp(ctx, 18));
+        sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        contentHost.addView(sv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        boolean hasPerm = musicHelper.hasPermission();
+        musicPagePermission = hasPerm;
+        if (!hasPerm) {
+            musicPageHasController = false;
+            TextView icon = Ui.text(ctx, "🎵", 52f, Ui.TEXT, false);
+            icon.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            ilp.topMargin = Ui.dp(ctx, 26);
+            col.addView(icon, ilp);
+
+            TextView title = Ui.text(ctx, "Music 패널", 21f, Ui.TEXT, true);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            tlp.topMargin = Ui.dp(ctx, 14);
+            col.addView(title, tlp);
+
+            TextView desc = Ui.text(ctx, "지금 재생 중인 음악을 표시하려면\n알림 접근 권한이 필요합니다.", 13.5f, Ui.TEXT_SUB, false);
+            desc.setGravity(Gravity.CENTER);
+            desc.setLineSpacing(Ui.dp(ctx, 4), 1f);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            dlp.topMargin = Ui.dp(ctx, 12);
+            col.addView(desc, dlp);
+
+            TextView btn = Ui.pillButton(ctx, "알림 접근 권한 설정", Ui.ACCENT, Color.WHITE);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            blp.topMargin = Ui.dp(ctx, 22);
+            btn.setOnClickListener(v -> cb.openIntent(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+            col.addView(btn, blp);
+
+            TextView after = Ui.text(ctx, "권한을 허용한 뒤 패널을 다시 열어 주세요.", 11.5f, Ui.TEXT_SUB, false);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            alp.topMargin = Ui.dp(ctx, 14);
+            col.addView(after, alp);
+
+            startMusicTick();
+            return;
+        }
+
+        musicHelper.ensureStarted();
+        MediaController mc = musicHelper.getController();
+        musicPageHasController = mc != null;
+        if (mc == null) {
+            FrameLayout art = new FrameLayout(ctx);
+            art.setBackground(Ui.rounded(0xFF2C3038, 22f, ctx));
+            TextView note = Ui.text(ctx, "♪", 76f, 0x88FFFFFF, false);
+            note.setGravity(Gravity.CENTER);
+            art.addView(note, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            col.addView(art, new LinearLayout.LayoutParams(Ui.dp(ctx, 210), Ui.dp(ctx, 210)));
+
+            TextView title = Ui.text(ctx, "재생 중인 음악이 없습니다", 19f, Ui.TEXT, true);
+            title.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            tlp.topMargin = Ui.dp(ctx, 22);
+            col.addView(title, tlp);
+
+            TextView sub = Ui.text(ctx, "삼성 뮤직 등 음악 앱에서 재생을 시작해 보세요.", 13.5f, Ui.TEXT_SUB, false);
+            sub.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            slp.topMargin = Ui.dp(ctx, 10);
+            col.addView(sub, slp);
+
+            startMusicTick();
+            return;
+        }
+
+        currentController = mc;
+        MediaMetadata md = null;
+        PlaybackState ps = null;
+        try { md = mc.getMetadata(); } catch (Exception ignored) {}
+        try { ps = mc.getPlaybackState(); } catch (Exception ignored) {}
+
+        String titleStr = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_TITLE);
+        String artistStr = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        if (artistStr == null && md != null) artistStr = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+        Bitmap artBmp = null;
+        if (md != null) {
+            try { artBmp = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART); } catch (Exception ignored) {}
+            if (artBmp == null) {
+                try { artBmp = md.getBitmap(MediaMetadata.METADATA_KEY_ART); } catch (Exception ignored) {}
+            }
+        }
+        lastMusicKey = (titleStr == null ? "" : titleStr) + "|" + (artistStr == null ? "" : artistStr);
+
+        FrameLayout art = new FrameLayout(ctx);
+        art.setBackground(Ui.rounded(0xFF2C3038, 22f, ctx));
+        art.setClipToOutline(true);
+        int artSize = Ui.dp(ctx, 214);
+        if (artBmp != null) {
+            ImageView iv = new ImageView(ctx);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setImageBitmap(artBmp);
+            art.addView(iv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        } else {
+            TextView note = Ui.text(ctx, "♪", 78f, 0x88FFFFFF, false);
+            note.setGravity(Gravity.CENTER);
+            art.addView(note, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
+        col.addView(art, new LinearLayout.LayoutParams(artSize, artSize));
+
+        TextView titleView = Ui.text(ctx, titleStr == null || titleStr.isEmpty() ? "재생 중인 음악" : titleStr, 20f, Ui.TEXT, true);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setMaxLines(2);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = Ui.dp(ctx, 22);
+        col.addView(titleView, tlp);
+
+        TextView artistView = Ui.text(ctx, artistStr == null ? "" : artistStr, 14f, Ui.TEXT_SUB, false);
+        artistView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        alp.topMargin = Ui.dp(ctx, 8);
+        col.addView(artistView, alp);
+
+        LinearLayout controls = Ui.horizontal(ctx);
+        controls.setGravity(Gravity.CENTER);
+        TransportButton prev = new TransportButton(ctx);
+        prev.setMode(TransportButton.MODE_PREV);
+        TransportButton play = new TransportButton(ctx);
+        play.setMode(ps != null && ps.getState() == PlaybackState.STATE_PLAYING ? TransportButton.MODE_PAUSE : TransportButton.MODE_PLAY);
+        TransportButton next = new TransportButton(ctx);
+        next.setMode(TransportButton.MODE_NEXT);
+        musicPlayPause = play;
+        prev.setOnClickListener(v -> transportPrev());
+        play.setOnClickListener(v -> transportPlayPause());
+        next.setOnClickListener(v -> transportNext());
+        int side = Ui.dp(ctx, 54), mid = Ui.dp(ctx, 66);
+        controls.addView(prev, new LinearLayout.LayoutParams(side, side));
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(mid, mid);
+        mlp.setMargins(Ui.dp(ctx, 18), 0, Ui.dp(ctx, 18), 0);
+        controls.addView(play, mlp);
+        controls.addView(next, new LinearLayout.LayoutParams(side, side));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        clp.topMargin = Ui.dp(ctx, 20);
+        col.addView(controls, clp);
+
+        ProgressBar progress = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(1000);
+        progress.setProgressTintList(ColorStateList.valueOf(Ui.ACCENT));
+        progress.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF3A3A42));
+        progress.setPadding(0, 0, 0, 0);
+        progress.setMinimumHeight(Ui.dp(ctx, 4));
+        musicProgress = progress;
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 6));
+        plp.topMargin = Ui.dp(ctx, 26);
+        col.addView(progress, plp);
+
+        LinearLayout times = Ui.horizontal(ctx);
+        musicTimeCur = Ui.text(ctx, "0:00", 11.5f, Ui.TEXT_SUB, false);
+        musicTimeDur = Ui.text(ctx, "0:00", 11.5f, Ui.TEXT_SUB, false);
+        times.addView(musicTimeCur, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        times.addView(musicTimeDur);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        tl.topMargin = Ui.dp(ctx, 8);
+        col.addView(times, tl);
+
+        String pkg = null;
+        try { pkg = mc.getPackageName(); } catch (Exception ignored) {}
+        String source = AppRepository.appLabel(ctx, pkg);
+        TextView pill = Ui.text(ctx, source, 13f, Ui.TEXT, true);
+        pill.setGravity(Gravity.CENTER);
+        pill.setBackground(Ui.rounded(0xFF2C2C32, 22f, ctx));
+        pill.setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 11), Ui.dp(ctx, 20), Ui.dp(ctx, 11));
+        LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        splp.topMargin = Ui.dp(ctx, 26);
+        col.addView(pill, splp);
+
+        updateMusicProgress();
+        startMusicTick();
+    }
+
+    private void transportPrev() {
+        MediaController mc = musicHelper.getController();
+        if (mc == null) return;
+        try { mc.getTransportControls().skipToPrevious(); } catch (Exception ignored) {}
+    }
+
+    private void transportNext() {
+        MediaController mc = musicHelper.getController();
+        if (mc == null) return;
+        try { mc.getTransportControls().skipToNext(); } catch (Exception ignored) {}
+    }
+
+    private void transportPlayPause() {
+        MediaController mc = musicHelper.getController();
+        if (mc == null) return;
+        try {
+            PlaybackState ps = mc.getPlaybackState();
+            boolean playing = ps != null && ps.getState() == PlaybackState.STATE_PLAYING;
+            if (playing) mc.getTransportControls().pause();
+            else mc.getTransportControls().play();
+        } catch (Exception ignored) {}
+    }
+
+    private void updateMusicProgress() {
+        MediaController mc = musicHelper.getController();
+        if (mc == null) return;
+        currentController = mc;
+        MediaMetadata md;
+        PlaybackState ps;
+        try { md = mc.getMetadata(); } catch (Exception e) { return; }
+        try { ps = mc.getPlaybackState(); } catch (Exception e) { ps = null; }
+        String title = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_TITLE);
+        String artist = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        if (artist == null && md != null) artist = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+        String key = (title == null ? "" : title) + "|" + (artist == null ? "" : artist);
+        if (!key.equals(lastMusicKey)) {
+            buildCurrentPage();
+            return;
+        }
+        if (musicPlayPause != null) {
+            boolean playing = ps != null && ps.getState() == PlaybackState.STATE_PLAYING;
+            musicPlayPause.setMode(playing ? TransportButton.MODE_PAUSE : TransportButton.MODE_PLAY);
+        }
+        long dur = md == null ? 0 : md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        long pos = 0;
+        if (ps != null) {
+            pos = ps.getPosition();
+            if (ps.getState() == PlaybackState.STATE_PLAYING && ps.getPlaybackSpeed() > 0f) {
+                long delta = SystemClock.elapsedRealtime() - ps.getLastPositionUpdateTime();
+                if (delta > 0) pos += (long) (delta * ps.getPlaybackSpeed());
+            }
+        }
+        if (dur <= 0) {
+            if (msc(musicProgress)) musicProgress.setProgress(0);
+            if (musicTimeCur != null) musicTimeCur.setText("0:00");
+            if (musicTimeDur != null) musicTimeDur.setText("0:00");
+            return;
+        }
+        pos = Math.max(0, Math.min(dur, pos));
+        if (musicProgress != null) musicProgress.setProgress((int) (pos * 1000L / dur));
+        if (musicTimeCur != null) musicTimeCur.setText(formatTime(pos));
+        if (musicTimeDur != null) musicTimeDur.setText(formatTime(dur));
+    }
+
+    private boolean msc(ProgressBar p) { return p != null; }
+
+    private static String formatTime(long ms) {
+        long total = Math.max(0, ms / 1000L);
+        long m = total / 60, s = total % 60;
+        return String.format(Locale.US, "%d:%02d", m, s);
+    }
+
+    private void startMusicTick() {
+        cancelMusicTick();
+        musicTickRunnable = new Runnable() {
+            @Override public void run() {
+                if (!"music".equals(currentPageId) || editMode) return;
+                boolean perm = musicHelper.hasPermission();
+                if (perm != musicPagePermission) {
+                    buildCurrentPage();
+                    return;
+                }
+                if (perm) {
+                    musicHelper.ensureStarted();
+                    MediaController mc = musicHelper.getController();
+                    if ((mc != null) != musicPageHasController) {
+                        buildCurrentPage();
+                        return;
+                    }
+                    if (mc != null) updateMusicProgress();
+                }
+                handler.postDelayed(this, 700);
+            }
+        };
+        handler.postDelayed(musicTickRunnable, 700);
+    }
+
+    private void cancelMusicTick() {
+        if (musicTickRunnable != null) {
+            handler.removeCallbacks(musicTickRunnable);
+            musicTickRunnable = null;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Tools page
+    // ---------------------------------------------------------------------
+
+    private List<ToolItem> buildToolItems() {
+        List<ToolItem> items = new ArrayList<>();
+        items.add(new ToolItem("설정", "⚙", 0xFF4F8EF7, new Intent(Settings.ACTION_SETTINGS)));
+        items.add(new ToolItem("Wi-Fi", "W", 0xFF23B5A5, new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        items.add(new ToolItem("블루투스", "B", 0xFF3F7BF6, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+        items.add(new ToolItem("소리", "♪", 0xFF8B7CF6, new Intent(Settings.ACTION_SOUND_SETTINGS)));
+        items.add(new ToolItem("디스플레이", "☀", 0xFFF1A33C, new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        items.add(new ToolItem("배터리", "⚡", 0xFF42B96B, new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
+        items.add(new ToolItem("앱", "▦", 0xFFE86C96, new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
+        items.add(new ToolItem("홈", "⌂", 0xFFEF7B5C, new Intent(Settings.ACTION_HOME_SETTINGS)));
+        return items;
+    }
+
+    private void buildToolsPage() {
+        ScrollView sv = makeScroll();
+        LinearLayout col = Ui.vertical(ctx);
+        col.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 4), Ui.dp(ctx, 16), Ui.dp(ctx, 12));
+        sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        TextView heading = Ui.text(ctx, "도구", 18f, Ui.TEXT, true);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hlp.leftMargin = Ui.dp(ctx, 6);
+        hlp.bottomMargin = Ui.dp(ctx, 14);
+        col.addView(heading, hlp);
+
+        List<ToolItem> items = buildToolItems();
+        int cols = gridColumns;
+        for (int i = 0; i < items.size(); i += cols) {
+            LinearLayout row = Ui.horizontal(ctx);
+            row.setGravity(Gravity.TOP);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = Ui.dp(ctx, 16);
+            col.addView(row, rlp);
+            for (int j = 0; j < cols; j++) {
+                if (i + j < items.size()) {
+                    row.addView(makeToolItem(items.get(i + j)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                } else {
+                    row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                }
+            }
+        }
+        contentHost.addView(sv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    private View makeToolItem(ToolItem item) {
+        LinearLayout cell = Ui.vertical(ctx);
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 6), Ui.dp(ctx, 2), Ui.dp(ctx, 6));
+        cell.setBackground(Ui.clickable(0x00000000, 18f, ctx));
+        cell.setClickable(true);
+
+        TextView circle = Ui.text(ctx, item.glyph, 23f, Color.WHITE, true);
+        circle.setGravity(Gravity.CENTER);
+        circle.setBackground(Ui.circle(item.color, ctx));
+        int size = Ui.dp(ctx, gridColumns >= 4 ? 54 : 50);
+        cell.addView(circle, new LinearLayout.LayoutParams(size, size));
+
+        TextView label = Ui.text(ctx, item.label, 11.5f, Ui.TEXT, false);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(1);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        llp.topMargin = Ui.dp(ctx, 8);
+        cell.addView(label, llp);
+
+        cell.setOnClickListener(v -> {
+            Intent i = new Intent(item.intent);
+            cb.openIntent(i);
+        });
+        return cell;
+    }
+
+    // ---------------------------------------------------------------------
+    // Animation and touch
+    // ---------------------------------------------------------------------
+
+    public void animateIn(boolean right) {
+        card.setAlpha(0f);
+        card.setTranslationX(right ? Ui.dp(ctx, 52) : -Ui.dp(ctx, 52));
+        card.animate().alpha(1f).translationX(0f).setDuration(190).start();
+    }
+
+    public void animateOut(boolean right, Runnable end) {
+        card.animate().alpha(0f).translationX(right ? Ui.dp(ctx, 52) : -Ui.dp(ctx, 52))
+                .setDuration(150).withEndAction(end).start();
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = ev.getX();
+            downY = ev.getY();
+            interceptingSwipe = false;
+            Rect r = new Rect();
+            card.getGlobalVisibleRect(r);
+            downInsideCard = r.contains((int) ev.getRawX(), (int) ev.getRawY());
+            return false;
+        }
+        if (!downInsideCard || editMode || pages.size() <= 1) return false;
+        if (action == MotionEvent.ACTION_MOVE) {
+            float dx = ev.getX() - downX;
+            float dy = ev.getY() - downY;
+            if (!interceptingSwipe && Math.abs(dx) > Ui.dp(ctx, 22) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                interceptingSwipe = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                touchDownOutside = !downInsideCard;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (touchDownOutside) {
+                    touchDownOutside = false;
+                    cb.onCloseRequested();
+                } else if (interceptingSwipe) {
+                    float dx = ev.getX() - downX;
+                    interceptingSwipe = false;
+                    if (dx < -Ui.dp(ctx, 46)) showPage(pageIndex + 1, +1);
+                    else if (dx > Ui.dp(ctx, 46)) showPage(pageIndex - 1, -1);
+                }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                interceptingSwipe = false;
+                touchDownOutside = false;
+                return true;
+        }
+        return super.onTouchEvent(ev);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        cancelMusicTick();
+        musicHelper.stop();
+        contentHost.animate().cancel();
+        card.animate().cancel();
+    }
+}
