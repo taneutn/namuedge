@@ -60,11 +60,12 @@ public class PanelView extends FrameLayout {
     }
 
     private static class ToolItem {
-        final String label, glyph;
+        final String label;
+        final int iconRes;
         final int color;
         final Intent intent;
-        ToolItem(String label, String glyph, int color, Intent intent) {
-            this.label = label; this.glyph = glyph; this.color = color; this.intent = intent;
+        ToolItem(String label, int iconRes, int color, Intent intent) {
+            this.label = label; this.iconRes = iconRes; this.color = color; this.intent = intent;
         }
     }
 
@@ -124,6 +125,7 @@ public class PanelView extends FrameLayout {
 
     public PanelView(Context context, boolean rightSide, Callback callback) {
         super(context);
+        Ui.applyTheme(context);
         this.ctx = context;
         this.cb = callback;
         this.rightSide = rightSide;
@@ -1368,14 +1370,14 @@ public class PanelView extends FrameLayout {
 
     private List<ToolItem> buildToolItems() {
         List<ToolItem> items = new ArrayList<>();
-        items.add(new ToolItem("설정", "⚙", 0xFF4C9BFF, new Intent(Settings.ACTION_SETTINGS)));
-        items.add(new ToolItem("Wi-Fi", "W", 0xFF3AA6A0, new Intent(Settings.ACTION_WIFI_SETTINGS)));
-        items.add(new ToolItem("블루투스", "B", 0xFF0B72F0, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
-        items.add(new ToolItem("소리", "♪", 0xFF8B7CF6, new Intent(Settings.ACTION_SOUND_SETTINGS)));
-        items.add(new ToolItem("디스플레이", "☀", 0xFFD9902F, new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
-        items.add(new ToolItem("배터리", "⚡", 0xFF5FA88F, new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
-        items.add(new ToolItem("앱", "▦", 0xFFC8453F, new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
-        items.add(new ToolItem("홈", "⌂", 0xFF5FA88F, new Intent(Settings.ACTION_HOME_SETTINGS)));
+        items.add(new ToolItem("설정", R.drawable.ic_tool_settings, 0xFF4C9BFF, new Intent(Settings.ACTION_SETTINGS)));
+        items.add(new ToolItem("Wi-Fi", R.drawable.ic_tool_wifi, 0xFF3AA6A0, new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        items.add(new ToolItem("블루투스", R.drawable.ic_tool_bluetooth, 0xFF0B72F0, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+        items.add(new ToolItem("소리", R.drawable.ic_tool_sound, 0xFF8B7CF6, new Intent(Settings.ACTION_SOUND_SETTINGS)));
+        items.add(new ToolItem("디스플레이", R.drawable.ic_tool_display, 0xFFD9902F, new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        items.add(new ToolItem("배터리", R.drawable.ic_tool_battery, 0xFF5FA88F, new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
+        items.add(new ToolItem("앱", R.drawable.ic_tool_apps, 0xFFC8453F, new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
+        items.add(new ToolItem("홈", R.drawable.ic_tool_home, 0xFF5FA88F, new Intent(Settings.ACTION_HOME_SETTINGS)));
         return items;
     }
 
@@ -1428,10 +1430,16 @@ public class PanelView extends FrameLayout {
         row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
         row.setClickable(true);
 
-        TextView circle = Ui.text(ctx, item.glyph, 18f, Color.WHITE, true);
-        circle.setGravity(Gravity.CENTER);
-        circle.setBackground(Ui.circle(item.color, ctx));
-        row.addView(circle, new LinearLayout.LayoutParams(listIcon, listIcon));
+        FrameLayout iconBox = new FrameLayout(ctx);
+        iconBox.setBackground(Ui.circle(item.color, ctx));
+        ImageView icon = new ImageView(ctx);
+        icon.setImageResource(item.iconRes);
+        icon.setColorFilter(Color.WHITE);
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int pad = Ui.dp(ctx, 6);
+        icon.setPadding(pad, pad, pad, pad);
+        iconBox.addView(icon, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        row.addView(iconBox, new LinearLayout.LayoutParams(listIcon, listIcon));
 
         row.setOnClickListener(v -> {
             Intent i = new Intent(item.intent);
@@ -1447,11 +1455,17 @@ public class PanelView extends FrameLayout {
         cell.setBackground(Ui.clickable(0x00000000, 18f, ctx));
         cell.setClickable(true);
 
-        TextView circle = Ui.text(ctx, item.glyph, 20f, Color.WHITE, true);
-        circle.setGravity(Gravity.CENTER);
-        circle.setBackground(Ui.circle(item.color, ctx));
         int size = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
-        cell.addView(circle, new LinearLayout.LayoutParams(size, size));
+        FrameLayout iconBox = new FrameLayout(ctx);
+        iconBox.setBackground(Ui.circle(item.color, ctx));
+        ImageView icon = new ImageView(ctx);
+        icon.setImageResource(item.iconRes);
+        icon.setColorFilter(Color.WHITE);
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int pad = Ui.dp(ctx, size / 5);
+        icon.setPadding(pad, pad, pad, pad);
+        iconBox.addView(icon, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        cell.addView(iconBox, new LinearLayout.LayoutParams(size, size));
 
         TextView label = Ui.text(ctx, item.label, 11f, Ui.TEXT, false);
         label.setGravity(Gravity.CENTER);

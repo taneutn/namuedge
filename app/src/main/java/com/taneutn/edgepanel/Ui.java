@@ -15,22 +15,57 @@ import android.widget.TextView;
 
 public final class Ui {
     // Namu dark surfaces (Namu Panel / namuhome) + One UI / namuhome night blue accent
-    public static final int BG = 0xFF101415;
-    public static final int CARD = 0xFF1F2628;
-    public static final int CARD_2 = 0xFF2A3336;
+    // Values are (re)assigned by applyTheme() according to the current system night mode.
+    public static int BG = 0xFF101415;
+    public static int CARD = 0xFF1F2628;
+    public static int CARD_2 = 0xFF2A3336;
     // Namu Panel blurred dark reference (#383C3F) mixed with 10% white -> #4C5053, glassy alpha
-    public static final int PANEL_CARD = 0xD94C5053;
-    public static final int ACCENT = 0xFF4C9BFF;
-    public static final int ACCENT_BLUE = 0xFF4C9BFF;
-    public static final int OK = 0xFF8FD6A5;
-    public static final int WARN = 0xFFFF8A66;
-    public static final int TEXT = 0xFFFFFFFF;
-    public static final int TEXT_SUB = 0xFFA9B5B6;
-    public static final int DIVIDER = 0xFF2C3638;
-    public static final int TRACK_OFF = 0xFF465356;
+    public static int PANEL_CARD = 0xD94C5053;
+    public static int ACCENT = 0xFF4C9BFF;
+    public static int ACCENT_BLUE = 0xFF4C9BFF;
+    public static int OK = 0xFF8FD6A5;
+    public static int WARN = 0xFFFF8A66;
+    public static int TEXT = 0xFFFFFFFF;
+    public static int TEXT_SUB = 0xFFA9B5B6;
+    public static int DIVIDER = 0xFF2C3638;
+    public static int TRACK_OFF = 0xFF465356;
     public static final int[] HANDLE_COLORS = {
             0xFF4C9BFF, 0xFFD0380F, 0xFF8FD6A5, 0xFFD9902F, 0xFF8B7CF6, 0xFFE5E7EB
     };
+
+    /** Apply a dark or light palette based on the system night mode. */
+    public static void applyTheme(Context c) {
+        boolean dark = (c.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if (dark) {
+            BG = 0xFF101415;
+            CARD = 0xFF1F2628;
+            CARD_2 = 0xFF2A3336;
+            PANEL_CARD = 0xD94C5053;
+            ACCENT = 0xFF4C9BFF;
+            ACCENT_BLUE = 0xFF4C9BFF;
+            OK = 0xFF8FD6A5;
+            WARN = 0xFFFF8A66;
+            TEXT = 0xFFFFFFFF;
+            TEXT_SUB = 0xFFA9B5B6;
+            DIVIDER = 0xFF2C3638;
+            TRACK_OFF = 0xFF465356;
+        } else {
+            BG = 0xFFF2F2F5;
+            CARD = 0xFFFFFFFF;
+            CARD_2 = 0xFFF0F0F4;
+            PANEL_CARD = 0xD9FFFFFF;
+            ACCENT = 0xFF2B7BFF;
+            ACCENT_BLUE = 0xFF2B7BFF;
+            OK = 0xFF2E8B57;
+            WARN = 0xFFE06A3A;
+            TEXT = 0xFF1C1C1E;
+            TEXT_SUB = 0xFF5F6368;
+            DIVIDER = 0xFFE0E0E5;
+            TRACK_OFF = 0xFFD0D0D5;
+        }
+    }
 
     private Ui() {}
 

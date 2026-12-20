@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F2F2F5</color>
+    <color name="card">#FFFFFF</color>
+    <color name="card_2">#F0F0F4</color>
+    <color name="accent">#2B7BFF</color>
+    <color name="text">#1C1C1E</color>
+    <color name="text_sub">#5F6368</color>
+    <color name="divider">#E0E0E5</color>
+</resources>

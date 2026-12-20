@@ -2,6 +2,7 @@ package com.taneutn.edgepanel;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -56,6 +57,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Ui.applyTheme(this);
         if (Build.VERSION.SDK_INT >= 35) {
             // Keep the activity visually edge-to-edge like One UI.
         }
@@ -427,6 +429,56 @@ public class MainActivity extends Activity {
             d.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Ui.TEXT_SUB);
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(Ui.ACCENT);
         } catch (Exception ignored) {}
+    }
+
+    /** One UI style bottom sheet: slides up from the bottom with a drag handle. */
+    private void showBottomSheet(String title, View content) {
+        final Dialog d = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        FrameLayout container = new FrameLayout(this);
+        container.setBackgroundColor(0x88000000);
+
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(Ui.rounded(Ui.CARD, 24f, this));
+        sheet.setElevation(Ui.dp(this, 16));
+
+        View handle = new View(this);
+        handle.setBackground(Ui.rounded(Ui.TEXT_SUB, 2f, this));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 4));
+        hlp.gravity = Gravity.CENTER_HORIZONTAL;
+        hlp.topMargin = Ui.dp(this, 10);
+        hlp.bottomMargin = Ui.dp(this, 6);
+        sheet.addView(handle, hlp);
+
+        TextView tv = Ui.text(this, title, 18f, Ui.TEXT, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = Ui.dp(this, 20);
+        tlp.rightMargin = Ui.dp(this, 20);
+        tlp.bottomMargin = Ui.dp(this, 8);
+        sheet.addView(tv, tlp);
+
+        content.setLayoutParams(new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        sheet.addView(content);
+
+        FrameLayout.LayoutParams sheetLp = new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        container.addView(sheet, sheetLp);
+
+        container.setOnClickListener(v -> d.dismiss());
+        sheet.setOnClickListener(v -> { /* consume */ });
+
+        d.setContentView(container);
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setLayout(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+
+        d.setOnShowListener(x -> {
+            sheet.setTranslationY(Ui.dp(this, 600));
+            sheet.animate().translationY(0f).setDuration(280)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        });
+        d.show();
     }
 
     private void showPanelsDialog() {
@@ -871,13 +923,7 @@ public class MainActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(box, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        AlertDialog d = dialogBuilder()
-                .setTitle("핸들 위치 및 스타일")
-                .setView(scroll)
-                .setPositiveButton("완료", null)
-                .create();
-        d.setOnShowListener(x -> tintDialogButtons(d));
-        d.show();
+        showBottomSheet("핸들 위치 및 스타일", scroll);
     }
 
     private void showCustomColorDialog(int initialColor, java.util.function.IntConsumer onChanged) {
