@@ -181,15 +181,31 @@ public final class AppRepository {
     }
 
     public static boolean launchCircleToSearch(Context ctx) {
+        // 1) System assistant hook (most likely to trigger Circle to Search when configured)
+        Intent[] system = {
+                new Intent(Intent.ACTION_ASSIST),
+                new Intent(Intent.ACTION_VOICE_COMMAND),
+                new Intent(Intent.ACTION_SEARCH_LONG_PRESS)
+        };
+        for (Intent f : system) {
+            try {
+                Intent i = new Intent(f);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                ctx.startActivity(i);
+                return true;
+            } catch (Exception ignored) {}
+        }
+
+        // 2) Manufacturer / known AI select or Circle to Search packages
         if (launchAiSelect(ctx)) return true;
 
-        // Google assistant / Circle to Search surfaces
+        // 3) Google assistant / Lens surfaces
         String[][] googleTargets = {
-                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.assistant.assistant.MainActivity"},
-                {"com.google.android.googlequicksearchbox", "com.google.android.googlequicksearchbox.SearchActivity"},
-                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.assistant.surfaces.voice.VoiceActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.screenshot.ScreenshotActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.lens.LensExportedActivity"},
                 {"com.google.android.apps.search.lens", "com.google.android.apps.search.lens.MainActivity"},
-                {"com.google.android.apps.bard", "com.google.android.apps.bard.shellapp.BardShellActivity"}
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.assistant.assistant.MainActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.googlequicksearchbox.SearchActivity"}
         };
         for (String[] t : googleTargets) {
             try {
@@ -201,32 +217,14 @@ public final class AppRepository {
             } catch (Exception ignored) {}
         }
 
-        // Default system assistant / voice search
-        Intent[] fallbacks = {
-                new Intent(Intent.ACTION_ASSIST),
-                new Intent(Intent.ACTION_VOICE_COMMAND),
-                new Intent(Intent.ACTION_SEARCH_LONG_PRESS),
-                new Intent("com.google.android.googlequicksearchbox.action.VOICE_SEARCH")
-        };
-        for (Intent f : fallbacks) {
-            try {
-                f.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                ctx.startActivity(f);
-                return true;
-            } catch (Exception ignored) {}
-        }
+        // 4) Fallback voice/search actions
+        try {
+            Intent i = new Intent("com.google.android.googlequicksearchbox.action.VOICE_SEARCH");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            ctx.startActivity(i);
+            return true;
+        } catch (Exception ignored) {}
 
-        // Any installed app whose label suggests an AI/search/circle feature
-        for (AppEntry e : load(ctx)) {
-            String label = e.label == null ? "" : e.label.toLowerCase(Locale.ROOT);
-            String pkg = e.packageName.toLowerCase(Locale.ROOT);
-            if (label.contains("circle") || label.contains("서클") || label.contains("lens") || label.contains("렌즈")
-                    || label.contains("assistant") || label.contains("어시스턴트") || label.contains("vision")
-                    || label.contains("ai") || label.contains("search") || label.contains("검색")
-                    || pkg.contains("assistant") || pkg.contains("lens") || pkg.contains("vision")) {
-                if (launch(ctx, e)) return true;
-            }
-        }
         return false;
     }
 
@@ -243,7 +241,8 @@ public final class AppRepository {
                 "com.lenovo.smartselect",
                 "com.lenovo.ai",
                 "com.lenovo.vision",
-                "com.google.android.googlequicksearchbox"
+                "com.lenovo.lsf.device",
+                "com.zui.uiengine"
         };
         for (String pkg : packages) {
             try {
@@ -258,11 +257,10 @@ public final class AppRepository {
         for (AppEntry e : load(ctx)) {
             String label = e.label == null ? "" : e.label.toLowerCase(Locale.ROOT);
             String pkg = e.packageName.toLowerCase(Locale.ROOT);
-            if (label.contains("ai select") || label.contains("ai 셀렉트") || label.contains("스마트 셀렉트")
-                    || label.contains("smart select") || label.contains("circle to search")
-                    || label.contains("서클 투 서치") || label.contains("vision") || label.contains("assistant")
-                    || label.contains("lens") || pkg.contains("smartselect") || pkg.contains("aiselect")
-                    || pkg.contains("vision") || pkg.contains("assistant")) {
+            if (label.contains("circle to search") || label.contains("서클 투 서치") || label.contains("서클 검색")
+                    || label.contains("ai select") || label.contains("ai 셀렉트") || label.contains("스마트 셀렉트")
+                    || label.contains("smart select") || pkg.contains("smartselect") || pkg.contains("aiselect")
+                    || pkg.contains("circle")) {
                 if (launch(ctx, e)) return true;
             }
         }
