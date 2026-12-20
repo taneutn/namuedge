@@ -113,7 +113,8 @@ public class PanelView extends FrameLayout {
         int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int cols = Prefs.getAppColumns(ctx);
-        float areaScale = (float) Math.sqrt(0.70f); // reduce panel area to about 70% (30% smaller)
+        // Slimmer panel card (about 30% smaller area than v1.0.3, then ~18% narrower again)
+        float areaScale = (float) Math.sqrt(0.70f) * 0.82f;
         int desired = Math.round(Ui.dp(ctx, (cols == 2 ? 360 : 300) * areaScale));
         int minW = Math.round(Ui.dp(ctx, 300 * areaScale));
         panelWidthPx = Math.min(desired, Math.max(minW, Math.round(screenW * 0.58f * areaScale)));
@@ -122,7 +123,7 @@ public class PanelView extends FrameLayout {
         addView(safeArea, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         card = new FrameLayout(ctx);
-        GradientDrawable cardBg = Ui.rounded(Ui.PANEL_CARD, 30f, ctx);
+        GradientDrawable cardBg = Ui.rounded(Ui.PANEL_CARD, 28f, ctx);
         cardBg.setStroke(Ui.dp(ctx, 1), 0x33FFFFFF);
         card.setBackground(cardBg);
         card.setClipToOutline(true);
@@ -135,7 +136,7 @@ public class PanelView extends FrameLayout {
         clp.gravity = Gravity.CENTER_VERTICAL | (rightSide ? Gravity.END : Gravity.START);
         safeArea.addView(card, clp);
 
-        settingsButton = Ui.text(ctx, "⚙", 21f, 0xFFFFFFFF, false);
+        settingsButton = Ui.text(ctx, "⚙", 19f, 0xFFFFFFFF, false);
         settingsButton.setGravity(Gravity.CENTER);
         settingsButton.setBackground(Ui.clickableCircle(0x992A3336, ctx));
         settingsButton.setElevation(Ui.dp(ctx, 8));
@@ -146,7 +147,7 @@ public class PanelView extends FrameLayout {
 
         LinearLayout cardContent = new LinearLayout(ctx);
         cardContent.setOrientation(LinearLayout.VERTICAL);
-        cardContent.setPadding(0, Ui.dp(ctx, 20), 0, Ui.dp(ctx, 4));
+        cardContent.setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 2));
         card.addView(cardContent, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         contentHost = new FrameLayout(ctx);
@@ -156,7 +157,7 @@ public class PanelView extends FrameLayout {
         dotsRow = new LinearLayout(ctx);
         dotsRow.setOrientation(LinearLayout.HORIZONTAL);
         dotsRow.setGravity(Gravity.CENTER);
-        dotsRow.setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 10));
+        dotsRow.setPadding(0, Ui.dp(ctx, 3), 0, Ui.dp(ctx, 6));
         cardContent.addView(dotsRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         setOnApplyWindowInsetsListener((v, insets) -> {
@@ -198,9 +199,9 @@ public class PanelView extends FrameLayout {
     }
 
     private FrameLayout.LayoutParams settingsButtonLayoutParams() {
-        int size = Ui.dp(ctx, 46);
+        int size = Ui.dp(ctx, 42);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
-        int gap = Ui.dp(ctx, 8);
+        int gap = Ui.dp(ctx, 6);
         if (rightSide) {
             lp.gravity = Gravity.END | Gravity.BOTTOM;
             lp.rightMargin = cardEdgeMargin + panelWidthPx + gap;
@@ -277,7 +278,7 @@ public class PanelView extends FrameLayout {
         dotsRow.setVisibility(View.VISIBLE);
         for (int i = 0; i < pages.size(); i++) {
             View dot = new View(ctx);
-            int size = Ui.dp(ctx, i == pageIndex ? 8 : 6);
+            int size = Ui.dp(ctx, i == pageIndex ? 7 : 5);
             dot.setBackground(Ui.circle(i == pageIndex ? 0xFFFFFFFF : 0x66FFFFFF, ctx));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
             lp.setMargins(Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4), 0);
@@ -341,7 +342,7 @@ public class PanelView extends FrameLayout {
         LinearLayout root = Ui.vertical(ctx);
         ScrollView sv = makeScroll();
         LinearLayout col = Ui.vertical(ctx);
-        col.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 6), Ui.dp(ctx, 16), Ui.dp(ctx, 10));
+        col.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 4), Ui.dp(ctx, 10), Ui.dp(ctx, 6));
         sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         root.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -360,7 +361,7 @@ public class PanelView extends FrameLayout {
 
         LinearLayout bar = Ui.horizontal(ctx);
         bar.setGravity(Gravity.CENTER);
-        int actionSize = Ui.dp(ctx, 42);
+        int actionSize = Ui.dp(ctx, 34);
         PanelIconButton allBtn = new PanelIconButton(ctx);
         allBtn.setMode(PanelIconButton.MODE_GRID);
         allBtn.setActive(showAllApps);
@@ -374,13 +375,13 @@ public class PanelView extends FrameLayout {
         editBtn.setContentDescription("앱 편집");
         editBtn.setOnClickListener(v -> enterEditMode());
         bar.addView(allBtn, new LinearLayout.LayoutParams(actionSize, actionSize));
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(ctx, 18), 1);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(ctx, 14), 1);
         bar.addView(new View(ctx), gap);
         bar.addView(editBtn, new LinearLayout.LayoutParams(actionSize, actionSize));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         barLp.gravity = Gravity.CENTER_HORIZONTAL;
-        barLp.topMargin = Ui.dp(ctx, 4);
-        barLp.bottomMargin = Ui.dp(ctx, 2);
+        barLp.topMargin = Ui.dp(ctx, 2);
+        barLp.bottomMargin = Ui.dp(ctx, 0);
         root.addView(bar, barLp);
 
         contentHost.addView(root, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -388,10 +389,10 @@ public class PanelView extends FrameLayout {
 
     private void addDottedDivider(LinearLayout parent) {
         DottedLineView line = new DottedLineView(ctx);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 14));
-        lp.leftMargin = Ui.dp(ctx, 6);
-        lp.rightMargin = Ui.dp(ctx, 6);
-        lp.bottomMargin = Ui.dp(ctx, 8);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 10));
+        lp.leftMargin = Ui.dp(ctx, 4);
+        lp.rightMargin = Ui.dp(ctx, 4);
+        lp.bottomMargin = Ui.dp(ctx, 4);
         parent.addView(line, lp);
     }
 
@@ -408,7 +409,7 @@ public class PanelView extends FrameLayout {
             LinearLayout row = Ui.horizontal(ctx);
             row.setGravity(Gravity.TOP);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = Ui.dp(ctx, 12);
+            rlp.bottomMargin = Ui.dp(ctx, 6);
             parent.addView(row, rlp);
             for (int j = 0; j < cols; j++) {
                 if (i + j < apps.size()) {
@@ -422,8 +423,10 @@ public class PanelView extends FrameLayout {
     }
 
     private View makeAppListRow(AppRepository.AppEntry entry) {
+        float iconDp = Prefs.getIconSizeDp(ctx);
+        int listIcon = Ui.dp(ctx, iconDp * 0.9f);
         LinearLayout row = Ui.horizontal(ctx);
-        row.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 9), Ui.dp(ctx, 10), Ui.dp(ctx, 9));
+        row.setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6));
         row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
         row.setClickable(true);
 
@@ -431,19 +434,19 @@ public class PanelView extends FrameLayout {
             ImageView icon = new ImageView(ctx);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             icon.setImageDrawable(entry.icon);
-            row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(ctx, 44), Ui.dp(ctx, 44)));
+            row.addView(icon, new LinearLayout.LayoutParams(listIcon, listIcon));
         } else {
-            TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 20f, Color.WHITE, true);
+            TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 18f, Color.WHITE, true);
             fb.setGravity(Gravity.CENTER);
-            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 13f, ctx));
-            row.addView(fb, new LinearLayout.LayoutParams(Ui.dp(ctx, 44), Ui.dp(ctx, 44)));
+            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 12f, ctx));
+            row.addView(fb, new LinearLayout.LayoutParams(listIcon, listIcon));
         }
 
-        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 15f, Ui.TEXT, false);
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 14f, Ui.TEXT, false);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        llp.leftMargin = Ui.dp(ctx, 12);
+        llp.leftMargin = Ui.dp(ctx, 10);
         row.addView(label, llp);
 
         row.setOnClickListener(v -> cb.launchApp(entry));
@@ -453,10 +456,11 @@ public class PanelView extends FrameLayout {
     private View makeAppItem(AppRepository.AppEntry entry) {
         LinearLayout item = Ui.vertical(ctx);
         item.setGravity(Gravity.CENTER_HORIZONTAL);
-        item.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 6), Ui.dp(ctx, 2), Ui.dp(ctx, 6));
+        item.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 3), Ui.dp(ctx, 2), Ui.dp(ctx, 3));
         item.setBackground(Ui.clickable(0x00000000, 18f, ctx));
         item.setClickable(true);
 
+        int iconSize = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
         FrameLayout iconBox = new FrameLayout(ctx);
         if (entry.icon != null) {
             ImageView iv = new ImageView(ctx);
@@ -465,20 +469,19 @@ public class PanelView extends FrameLayout {
             iconBox.addView(iv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         } else {
             TextView fallback = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1),
-                    22f, Color.WHITE, true);
+                    19f, Color.WHITE, true);
             fallback.setGravity(Gravity.CENTER);
-            fallback.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 17f, ctx));
+            fallback.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 14f, ctx));
             iconBox.addView(fallback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
-        int iconSize = Ui.dp(ctx, 50);
         item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
 
-        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 12f, Ui.TEXT, false);
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 11.5f, Ui.TEXT, false);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        llp.topMargin = Ui.dp(ctx, 7);
+        llp.topMargin = Ui.dp(ctx, 4);
         llp.leftMargin = Ui.dp(ctx, 1);
         llp.rightMargin = Ui.dp(ctx, 1);
         item.addView(label, llp);
@@ -504,8 +507,8 @@ public class PanelView extends FrameLayout {
         LinearLayout root = Ui.vertical(ctx);
 
         LinearLayout header = Ui.horizontal(ctx);
-        header.setPadding(Ui.dp(ctx, 18), Ui.dp(ctx, 2), Ui.dp(ctx, 14), Ui.dp(ctx, 8));
-        TextView title = Ui.text(ctx, "앱 편집", 20f, Ui.TEXT, true);
+        header.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 2), Ui.dp(ctx, 10), Ui.dp(ctx, 6));
+        TextView title = Ui.text(ctx, "앱 편집", 18f, Ui.TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         TextView done = Ui.text(ctx, "완료", 15f, Ui.ACCENT, true);
         done.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 4), Ui.dp(ctx, 6));
@@ -518,13 +521,13 @@ public class PanelView extends FrameLayout {
         header.addView(done);
 
         TextView hint = Ui.text(ctx, "표시할 앱을 선택하세요", 12f, Ui.TEXT_SUB, false);
-        hint.setPadding(Ui.dp(ctx, 20), 0, Ui.dp(ctx, 20), Ui.dp(ctx, 8));
+        hint.setPadding(Ui.dp(ctx, 14), 0, Ui.dp(ctx, 14), Ui.dp(ctx, 6));
         root.addView(header, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         root.addView(hint, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         ScrollView sv = makeScroll();
         LinearLayout list = Ui.vertical(ctx);
-        list.setPadding(Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8), Ui.dp(ctx, 16));
+        list.setPadding(Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6), Ui.dp(ctx, 12));
         sv.addView(list, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         ColorStateList cbTint = new ColorStateList(
@@ -533,21 +536,21 @@ public class PanelView extends FrameLayout {
 
         for (AppRepository.AppEntry e : AppRepository.load(ctx)) {
             LinearLayout row = Ui.horizontal(ctx);
-            row.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8));
+            row.setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6));
             row.setBackground(Ui.clickable(0x00000000, 14f, ctx));
             row.setClickable(true);
 
             ImageView icon = new ImageView(ctx);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             if (e.icon != null) icon.setImageDrawable(e.icon);
-            int s = Ui.dp(ctx, 38);
+            int s = Ui.dp(ctx, Prefs.getIconSizeDp(ctx) * 0.8f);
             row.addView(icon, new LinearLayout.LayoutParams(s, s));
 
-            TextView label = Ui.text(ctx, e.label, 15f, Ui.TEXT, false);
+            TextView label = Ui.text(ctx, e.label, 14f, Ui.TEXT, false);
             label.setSingleLine(true);
             label.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-            llp.leftMargin = Ui.dp(ctx, 12);
+            llp.leftMargin = Ui.dp(ctx, 10);
             row.addView(label, llp);
 
             CheckBox check = new CheckBox(ctx);
@@ -577,7 +580,7 @@ public class PanelView extends FrameLayout {
         ScrollView sv = makeScroll();
         LinearLayout col = Ui.vertical(ctx);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 8), Ui.dp(ctx, 20), Ui.dp(ctx, 18));
+        col.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 12), Ui.dp(ctx, 10));
         sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         contentHost.addView(sv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
@@ -627,12 +630,12 @@ public class PanelView extends FrameLayout {
             TextView note = Ui.text(ctx, "♪", 76f, 0x88FFFFFF, false);
             note.setGravity(Gravity.CENTER);
             art.addView(note, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            col.addView(art, new LinearLayout.LayoutParams(Ui.dp(ctx, 210), Ui.dp(ctx, 210)));
+            col.addView(art, new LinearLayout.LayoutParams(Ui.dp(ctx, 180), Ui.dp(ctx, 180)));
 
             TextView title = Ui.text(ctx, "재생 중인 음악이 없습니다", 19f, Ui.TEXT, true);
             title.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-            tlp.topMargin = Ui.dp(ctx, 22);
+            tlp.topMargin = Ui.dp(ctx, 14);
             col.addView(title, tlp);
 
             TextView sub = Ui.text(ctx, "삼성 뮤직 등 음악 앱에서 재생을 시작해 보세요.", 13.5f, Ui.TEXT_SUB, false);
@@ -666,7 +669,7 @@ public class PanelView extends FrameLayout {
         FrameLayout art = new FrameLayout(ctx);
         art.setBackground(Ui.rounded(0xFF2C373A, 22f, ctx));
         art.setClipToOutline(true);
-        int artSize = Ui.dp(ctx, 214);
+        int artSize = Ui.dp(ctx, 184);
         if (artBmp != null) {
             ImageView iv = new ImageView(ctx);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -684,7 +687,7 @@ public class PanelView extends FrameLayout {
         titleView.setMaxLines(2);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = Ui.dp(ctx, 22);
+        tlp.topMargin = Ui.dp(ctx, 14);
         col.addView(titleView, tlp);
 
         TextView artistView = Ui.text(ctx, artistStr == null ? "" : artistStr, 14f, Ui.TEXT_SUB, false);
@@ -712,7 +715,7 @@ public class PanelView extends FrameLayout {
         controls.addView(play, mlp);
         controls.addView(next, new LinearLayout.LayoutParams(side, side));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        clp.topMargin = Ui.dp(ctx, 20);
+        clp.topMargin = Ui.dp(ctx, 14);
         col.addView(controls, clp);
 
         ProgressBar progress = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
@@ -723,7 +726,7 @@ public class PanelView extends FrameLayout {
         progress.setMinimumHeight(Ui.dp(ctx, 4));
         musicProgress = progress;
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 6));
-        plp.topMargin = Ui.dp(ctx, 26);
+        plp.topMargin = Ui.dp(ctx, 16);
         col.addView(progress, plp);
 
         LinearLayout times = Ui.horizontal(ctx);
@@ -743,7 +746,7 @@ public class PanelView extends FrameLayout {
         pill.setBackground(Ui.rounded(Ui.CARD_2, 22f, ctx));
         pill.setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 11), Ui.dp(ctx, 20), Ui.dp(ctx, 11));
         LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        splp.topMargin = Ui.dp(ctx, 26);
+        splp.topMargin = Ui.dp(ctx, 16);
         col.addView(pill, splp);
 
         updateMusicProgress();
@@ -874,13 +877,13 @@ public class PanelView extends FrameLayout {
     private void buildToolsPage() {
         ScrollView sv = makeScroll();
         LinearLayout col = Ui.vertical(ctx);
-        col.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 4), Ui.dp(ctx, 16), Ui.dp(ctx, 12));
+        col.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 4), Ui.dp(ctx, 10), Ui.dp(ctx, 8));
         sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        TextView heading = Ui.text(ctx, "도구", 18f, Ui.TEXT, true);
+        TextView heading = Ui.text(ctx, "도구", 16f, Ui.TEXT, true);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        hlp.leftMargin = Ui.dp(ctx, 6);
-        hlp.bottomMargin = Ui.dp(ctx, 14);
+        hlp.leftMargin = Ui.dp(ctx, 2);
+        hlp.bottomMargin = Ui.dp(ctx, 8);
         col.addView(heading, hlp);
 
         List<ToolItem> items = buildToolItems();
@@ -894,7 +897,7 @@ public class PanelView extends FrameLayout {
                 LinearLayout row = Ui.horizontal(ctx);
                 row.setGravity(Gravity.TOP);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                rlp.bottomMargin = Ui.dp(ctx, 16);
+                rlp.bottomMargin = Ui.dp(ctx, 8);
                 col.addView(row, rlp);
                 for (int j = 0; j < cols; j++) {
                     if (i + j < items.size()) {
@@ -909,20 +912,21 @@ public class PanelView extends FrameLayout {
     }
 
     private View makeToolListRow(ToolItem item) {
+        int listIcon = Ui.dp(ctx, Prefs.getIconSizeDp(ctx) * 0.85f);
         LinearLayout row = Ui.horizontal(ctx);
-        row.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 9), Ui.dp(ctx, 10), Ui.dp(ctx, 9));
+        row.setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6));
         row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
         row.setClickable(true);
 
-        TextView circle = Ui.text(ctx, item.glyph, 20f, Color.WHITE, true);
+        TextView circle = Ui.text(ctx, item.glyph, 18f, Color.WHITE, true);
         circle.setGravity(Gravity.CENTER);
         circle.setBackground(Ui.circle(item.color, ctx));
-        row.addView(circle, new LinearLayout.LayoutParams(Ui.dp(ctx, 42), Ui.dp(ctx, 42)));
+        row.addView(circle, new LinearLayout.LayoutParams(listIcon, listIcon));
 
-        TextView label = Ui.text(ctx, item.label, 15f, Ui.TEXT, false);
+        TextView label = Ui.text(ctx, item.label, 14f, Ui.TEXT, false);
         label.setSingleLine(true);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        llp.leftMargin = Ui.dp(ctx, 12);
+        llp.leftMargin = Ui.dp(ctx, 10);
         row.addView(label, llp);
 
         row.setOnClickListener(v -> {
@@ -935,22 +939,22 @@ public class PanelView extends FrameLayout {
     private View makeToolItem(ToolItem item) {
         LinearLayout cell = Ui.vertical(ctx);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
-        cell.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 6), Ui.dp(ctx, 2), Ui.dp(ctx, 6));
+        cell.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 3), Ui.dp(ctx, 2), Ui.dp(ctx, 3));
         cell.setBackground(Ui.clickable(0x00000000, 18f, ctx));
         cell.setClickable(true);
 
-        TextView circle = Ui.text(ctx, item.glyph, 23f, Color.WHITE, true);
+        TextView circle = Ui.text(ctx, item.glyph, 20f, Color.WHITE, true);
         circle.setGravity(Gravity.CENTER);
         circle.setBackground(Ui.circle(item.color, ctx));
-        int size = Ui.dp(ctx, 52);
+        int size = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
         cell.addView(circle, new LinearLayout.LayoutParams(size, size));
 
-        TextView label = Ui.text(ctx, item.label, 11.5f, Ui.TEXT, false);
+        TextView label = Ui.text(ctx, item.label, 11f, Ui.TEXT, false);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        llp.topMargin = Ui.dp(ctx, 8);
+        llp.topMargin = Ui.dp(ctx, 4);
         cell.addView(label, llp);
 
         cell.setOnClickListener(v -> {

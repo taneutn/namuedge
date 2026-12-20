@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private Switch aiSwitch;
     private TextView panelsSummary;
     private TextView columnsSummary;
+    private TextView iconSizeSummary;
     private TextView screenSummary;
     private HandlePreviewView previewView;
     private TextView overlayStatus;
@@ -124,7 +125,7 @@ public class MainActivity extends Activity {
         settingsCard.setPadding(Ui.dp(this, 20), Ui.dp(this, 4), Ui.dp(this, 20), Ui.dp(this, 4));
 
         TextView[] out = new TextView[1];
-        LinearLayout rowPanels = makeClickableRow("패널", Prefs.getPanelSummary(this), v -> showPanelsDialog(), out);
+        LinearLayout rowPanels = makeClickableRow("패널 페이지 관리", Prefs.getPanelSummary(this), v -> showPanelsDialog(), out);
         panelsSummary = out[0];
         settingsCard.addView(rowPanels);
         settingsCard.addView(Ui.divider(this));
@@ -132,6 +133,11 @@ public class MainActivity extends Activity {
         LinearLayout rowColumns = makeClickableRow("앱 패널 배열", Prefs.getAppColumnsLabel(this), v -> showColumnsDialog(), out);
         columnsSummary = out[0];
         settingsCard.addView(rowColumns);
+        settingsCard.addView(Ui.divider(this));
+
+        LinearLayout rowIconSize = makeClickableRow("아이콘 크기", Prefs.getIconSizeLabel(this), v -> showIconSizeDialog(), out);
+        iconSizeSummary = out[0];
+        settingsCard.addView(rowIconSize);
         settingsCard.addView(Ui.divider(this));
 
         LinearLayout rowHandle = makeClickableRow("핸들 위치 및 스타일", null, v -> showHandleDialog(), out);
@@ -264,6 +270,7 @@ public class MainActivity extends Activity {
         }
         if (panelsSummary != null) panelsSummary.setText(Prefs.getPanelSummary(this));
         if (columnsSummary != null) columnsSummary.setText(Prefs.getAppColumnsLabel(this));
+        if (iconSizeSummary != null) iconSizeSummary.setText(Prefs.getIconSizeLabel(this));
         if (screenSummary != null) screenSummary.setText(Prefs.getScreenModeLabel(this));
         refreshPreview();
         refreshStatus();
@@ -407,15 +414,112 @@ public class MainActivity extends Activity {
 
     private void showPanelsDialog() {
         final String[] labels = {"앱", "Music", "도구"};
-        final boolean[] checked = { Prefs.isPanelApps(this), Prefs.isPanelMusic(this), Prefs.isPanelTools(this) };
+        final String[] descs = {
+                "즐겨찾기 및 전체 앱 그리드",
+                "재생 중인 음악 컨트롤",
+                "설정·Wi‑Fi·블루투스 등 바로가기"
+        };
+
+        LinearLayout box = Ui.vertical(this);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 6), p, Ui.dp(this, 4));
+
+        TextView hint = Ui.text(this, "켜 둔 페이지는 패널에 표시됩니다. 삭제한 페이지는 언제든 다시 추가할 수 있습니다.",
+                12.5f, Ui.TEXT_SUB, false);
+        hint.setLineSpacing(Ui.dp(this, 2), 1f);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = Ui.dp(this, 8);
+        box.addView(hint, hlp);
+
+        AlertDialog[] holder = new AlertDialog[1];
+
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            boolean enabled = idx == 0 ? Prefs.isPanelApps(this)
+                    : idx == 1 ? Prefs.isPanelMusic(this) : Prefs.isPanelTools(this);
+
+            LinearLayout row = Ui.horizontal(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+
+            LinearLayout texts = Ui.vertical(this);
+            texts.addView(Ui.text(this, labels[i], 15.5f, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            TextView d = Ui.text(this, descs[i], 12f, Ui.TEXT_SUB, false);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            dlp.topMargin = Ui.dp(this, 2);
+            texts.addView(d, dlp);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+            tlp.rightMargin = Ui.dp(this, 10);
+            row.addView(texts, tlp);
+
+            TextView action = Ui.pillButton(this, enabled ? "삭제" : "추가", enabled ? Ui.CARD_2 : Ui.ACCENT, Ui.TEXT);
+            action.setTextColor(enabled ? Ui.WARN : Color.WHITE);
+            action.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
+            action.setOnClickListener(v -> {
+                boolean apps = Prefs.isPanelApps(this);
+                boolean music = Prefs.isPanelMusic(this);
+                boolean tools = Prefs.isPanelTools(this);
+                boolean next = !(idx == 0 ? apps : idx == 1 ? music : tools);
+                if (idx == 0) apps = next;
+                else if (idx == 1) music = next;
+                else tools = next;
+                Prefs.setPanels(this, apps, music, tools);
+                if (panelsSummary != null) panelsSummary.setText(Prefs.getPanelSummary(this));
+                if (holder[0] != null) holder[0].dismiss();
+                showPanelsDialog();
+            });
+            row.addView(action);
+            box.addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            if (i < labels.length - 1) box.addView(Ui.divider(this));
+        }
+
         AlertDialog d = dialogBuilder()
-                .setTitle("패널")
-                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
-                .setNegativeButton("취소", null)
-                .setPositiveButton("확인", (dialog, which) -> {
-                    Prefs.setPanels(this, checked[0], checked[1], checked[2]);
-                    if (panelsSummary != null) panelsSummary.setText(Prefs.getPanelSummary(this));
-                })
+                .setTitle("패널 페이지 관리")
+                .setView(box)
+                .setNegativeButton("닫기", null)
+                .create();
+        holder[0] = d;
+        d.setOnShowListener(x -> tintDialogButtons(d));
+        d.show();
+    }
+
+    private void showIconSizeDialog() {
+        LinearLayout box = Ui.vertical(this);
+        int p = Ui.dp(this, 22);
+        box.setPadding(p, Ui.dp(this, 8), p, Ui.dp(this, 4));
+
+        final TextView valueView = Ui.text(this, Prefs.getIconSizeLabel(this), 13f, Ui.ACCENT, true);
+        box.addView(valueHeader("아이콘 크기", valueView));
+
+        SeekBar bar = accentSeekBar(440, Math.round((Prefs.getIconSizeDp(this) - 28f) * 10f));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        slp.topMargin = Ui.dp(this, 4);
+        box.addView(bar, slp);
+
+        TextView hint = Ui.text(this, "앱·도구 페이지의 아이콘 크기를 조절합니다. (28 ~ 72 dp)",
+                12.5f, Ui.TEXT_SUB, false);
+        hint.setLineSpacing(Ui.dp(this, 2), 1f);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = Ui.dp(this, 6);
+        box.addView(hint, hlp);
+
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float dp = 28f + progress / 10f;
+                Prefs.setIconSizeDp(MainActivity.this, dp);
+                valueView.setText(Math.round(dp) + " dp");
+                if (iconSizeSummary != null) iconSizeSummary.setText(Prefs.getIconSizeLabel(MainActivity.this));
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+
+        AlertDialog d = dialogBuilder()
+                .setTitle("아이콘 크기")
+                .setView(box)
+                .setPositiveButton("완료", null)
                 .create();
         d.setOnShowListener(x -> tintDialogButtons(d));
         d.show();

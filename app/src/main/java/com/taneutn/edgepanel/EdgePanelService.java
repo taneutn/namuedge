@@ -127,7 +127,8 @@ public class EdgePanelService extends Service {
                 panelView.setRightSide(panelRight);
             }
             if (Prefs.KEY_PANEL_APPS.equals(key) || Prefs.KEY_PANEL_MUSIC.equals(key)
-                    || Prefs.KEY_PANEL_TOOLS.equals(key) || Prefs.KEY_APP_COLUMNS.equals(key)) {
+                    || Prefs.KEY_PANEL_TOOLS.equals(key) || Prefs.KEY_APP_COLUMNS.equals(key)
+                    || Prefs.KEY_ICON_SIZE.equals(key)) {
                 panelView.refreshFromPrefs();
             }
         }

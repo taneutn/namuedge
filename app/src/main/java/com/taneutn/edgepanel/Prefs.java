@@ -15,6 +15,7 @@ public final class Prefs {
     public static final String KEY_PANEL_MUSIC = "panel_music";
     public static final String KEY_PANEL_TOOLS = "panel_tools";
     public static final String KEY_APP_COLUMNS = "app_columns";
+    public static final String KEY_ICON_SIZE = "icon_size_dp";
     public static final String KEY_SIDE = "handle_side";
     public static final String KEY_HANDLE_Y = "handle_y";
     public static final String KEY_HANDLE_COLOR = "handle_color";
@@ -67,6 +68,16 @@ public final class Prefs {
     }
     public static String getAppColumnsLabel(Context c) {
         return getAppColumns(c) == 1 ? "1열" : "2열 (기본)";
+    }
+
+    public static float getIconSizeDp(Context c) {
+        return clamp(sp(c).getFloat(KEY_ICON_SIZE, 42f), 28f, 72f);
+    }
+    public static void setIconSizeDp(Context c, float v) {
+        sp(c).edit().putFloat(KEY_ICON_SIZE, clamp(v, 28f, 72f)).apply();
+    }
+    public static String getIconSizeLabel(Context c) {
+        return Math.round(getIconSizeDp(c)) + " dp";
     }
 
     public static boolean isRightSide(Context c) { return SIDE_RIGHT.equals(sp(c).getString(KEY_SIDE, SIDE_RIGHT)); }
