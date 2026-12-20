@@ -122,12 +122,17 @@ public final class AppRepository {
 
     public static List<AppEntry> getFavorites(Context ctx) {
         if (!Prefs.isFavoritesSet(ctx)) return defaultFavorites(ctx);
-        Set<String> wanted = Prefs.getFavoritesRaw(ctx);
+        List<String> order = Prefs.getFavoritesOrdered(ctx);
+        List<AppEntry> all = load(ctx);
         List<AppEntry> out = new ArrayList<>();
-        for (AppEntry e : load(ctx)) {
-            if (wanted.contains(e.packageName)) out.add(e);
+        for (String pkg : order) {
+            for (AppEntry e : all) {
+                if (e.packageName.equals(pkg)) {
+                    out.add(e);
+                    break;
+                }
+            }
         }
-        Collections.sort(out, (a, b) -> a.label.compareToIgnoreCase(b.label));
         return out;
     }
 
@@ -175,6 +180,25 @@ public final class AppRepository {
         return false;
     }
 
+    public static boolean launchCircleToSearch(Context ctx) {
+        if (launchAiSelect(ctx)) return true;
+        // Default system assistant: on devices where Circle to Search is bound to the
+        // assistant gesture (Gemini/Google), this opens the same assistant surface.
+        try {
+            Intent assist = new Intent(Intent.ACTION_ASSIST);
+            assist.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            ctx.startActivity(assist);
+            return true;
+        } catch (Exception ignored) {}
+        try {
+            Intent longPress = new Intent(Intent.ACTION_SEARCH_LONG_PRESS);
+            longPress.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(longPress);
+            return true;
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     public static boolean launchAiSelect(Context ctx) {
         PackageManager pm = ctx.getPackageManager();
         String[] packages = {
@@ -182,7 +206,10 @@ public final class AppRepository {
                 "com.samsung.android.smartcapture",
                 "com.samsung.android.app.smartcapture",
                 "com.samsung.android.app.intelligence",
-                "com.samsung.android.visionintelligence"
+                "com.samsung.android.visionintelligence",
+                "com.zui.smartselect",
+                "com.lenovo.smartselect",
+                "com.lenovo.ai"
         };
         for (String pkg : packages) {
             try {
@@ -198,7 +225,8 @@ public final class AppRepository {
             String label = e.label == null ? "" : e.label.toLowerCase(Locale.ROOT);
             String pkg = e.packageName.toLowerCase(Locale.ROOT);
             if (label.contains("ai select") || label.contains("ai 셀렉트") || label.contains("스마트 셀렉트")
-                    || label.contains("smart select") || pkg.contains("smartselect") || pkg.contains("aiselect")) {
+                    || label.contains("smart select") || label.contains("circle to search")
+                    || label.contains("서클 투 서치") || pkg.contains("smartselect") || pkg.contains("aiselect")) {
                 if (launch(ctx, e)) return true;
             }
         }

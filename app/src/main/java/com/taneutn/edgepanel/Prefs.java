@@ -71,7 +71,7 @@ public final class Prefs {
     }
 
     public static float getIconSizeDp(Context c) {
-        return clamp(sp(c).getFloat(KEY_ICON_SIZE, 42f), 28f, 72f);
+        return clamp(sp(c).getFloat(KEY_ICON_SIZE, 46f), 28f, 72f);
     }
     public static void setIconSizeDp(Context c, float v) {
         sp(c).edit().putFloat(KEY_ICON_SIZE, clamp(v, 28f, 72f)).apply();
@@ -140,13 +140,16 @@ public final class Prefs {
     public static boolean isFavoritesSet(Context c) { return sp(c).getBoolean(KEY_FAVORITES_SET, false); }
     public static Set<String> getFavoritesRaw(Context c) {
         String s = sp(c).getString(KEY_FAVORITES, "");
-        Set<String> out = new HashSet<>();
+        Set<String> out = new java.util.LinkedHashSet<>();
         if (s != null && !s.isEmpty()) {
             for (String p : s.split(",")) {
                 if (!p.trim().isEmpty()) out.add(p.trim());
             }
         }
         return out;
+    }
+    public static java.util.List<String> getFavoritesOrdered(Context c) {
+        return new java.util.ArrayList<>(getFavoritesRaw(c));
     }
     public static void setFavorites(Context c, Set<String> packages) {
         StringBuilder sb = new StringBuilder();

@@ -158,7 +158,8 @@ public class MainActivity extends Activity {
 
         aiSwitch = Ui.makeSwitch(this);
         aiSwitch.setChecked(Prefs.isLongPressAi(this));
-        LinearLayout rowAi = makeSwitchRow("길게 눌러 AI 셀렉트 실행", null, aiSwitch);
+        LinearLayout rowAi = makeSwitchRow("길게 눌러 서클앤서치 실행",
+                "핸들을 길게 누르면 서클앤서치/기본 어시스턴트 또는 제조사 스마트 셀렉트를 실행합니다.", aiSwitch);
         settingsCard.addView(rowAi);
 
         addCard(content, settingsCard);

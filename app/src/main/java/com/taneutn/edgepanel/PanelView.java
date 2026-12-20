@@ -2,6 +2,7 @@ package com.taneutn.edgepanel;
 
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -18,7 +19,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.view.DragEvent;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -33,6 +36,7 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -82,7 +86,15 @@ public class PanelView extends FrameLayout {
 
     private boolean editMode;
     private boolean showAllApps;
-    private final Set<String> workingFavorites = new HashSet<>();
+    private final Set<String> workingFavorites = new LinkedHashSet<>();
+
+    // Drag-to-reorder state
+    private int dragFromIndex = -1;
+    private View dragSourceView;
+    private View dragHoverView;
+    private ScrollView dragScrollView;
+    private int dragScrollDirection;
+    private Runnable dragScrollRunnable;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MusicSessionHelper musicHelper;
@@ -99,6 +111,9 @@ public class PanelView extends FrameLayout {
     private boolean interceptingSwipe;
     private boolean downInsideCard;
     private boolean touchDownOutside;
+    private int safeTopPx, safeBottomPx;
+    private boolean insetsApplied;
+    private static final String TAG_GRID_ROW = "namuedge-grid-row";
     private ValueAnimator panelAnimator;
     private float panelProgress = 0f;
 
@@ -113,8 +128,8 @@ public class PanelView extends FrameLayout {
         int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int cols = Prefs.getAppColumns(ctx);
-        // Slimmer panel card (about 30% smaller area than v1.0.3, then ~18% narrower again)
-        float areaScale = (float) Math.sqrt(0.70f) * 0.82f;
+        // Slimmer panel card: 30% smaller area than v1.0.3, then ~18% narrower (v1.0.5), then 30% narrower again
+        float areaScale = (float) (Math.sqrt(0.70) * 0.82 * 0.70);
         int desired = Math.round(Ui.dp(ctx, (cols == 2 ? 360 : 300) * areaScale));
         int minW = Math.round(Ui.dp(ctx, 300 * areaScale));
         panelWidthPx = Math.min(desired, Math.max(minW, Math.round(screenW * 0.58f * areaScale)));
@@ -161,13 +176,28 @@ public class PanelView extends FrameLayout {
         cardContent.addView(dotsRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         setOnApplyWindowInsetsListener((v, insets) -> {
+            int left, top, right, bottom;
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                safeArea.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
             } else {
-                safeArea.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                left = insets.getSystemWindowInsetLeft(); top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight(); bottom = insets.getSystemWindowInsetBottom();
+            }
+            safeArea.setPadding(left, top, right, bottom);
+            boolean changed = !insetsApplied || top != safeTopPx || bottom != safeBottomPx;
+            safeTopPx = top;
+            safeBottomPx = bottom;
+            insetsApplied = true;
+            if (changed && currentPageId != null && !editMode
+                    && ("apps".equals(currentPageId) || "tools".equals(currentPageId))) {
+                post(() -> {
+                    if (!editMode && currentPageId != null
+                            && ("apps".equals(currentPageId) || "tools".equals(currentPageId))) {
+                        buildCurrentPage();
+                    }
+                });
             }
             return insets;
         });
@@ -291,9 +321,28 @@ public class PanelView extends FrameLayout {
         ScrollView sv = new ScrollView(ctx);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
+        sv.setScrollbarFadingEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         sv.setClipToPadding(false);
+        sv.setSmoothScrollingEnabled(true);
         return sv;
+    }
+
+    private int systemDimenPx(String name, int fallbackPx) {
+        int id = ctx.getResources().getIdentifier(name, "dimen", "android");
+        return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : fallbackPx;
+    }
+
+    private int gridRowHeightPx() {
+        int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
+        int topInset = insetsApplied ? safeTopPx : systemDimenPx("status_bar_height", Ui.dp(ctx, 24));
+        int bottomInset = insetsApplied ? safeBottomPx : systemDimenPx("navigation_bar_height", Ui.dp(ctx, 24));
+        int panelH = screenH - 2 * cardVerticalMargin - topInset - bottomInset;
+        // Subtract card/content padding (12+2dp), dots row (3+7+6dp) and bottom action bar (34+2dp)
+        int scrollH = panelH - Ui.dp(ctx, 14) - Ui.dp(ctx, 16) - Ui.dp(ctx, 36);
+        // Fit exactly 7 rows in the viewport: column top padding (4dp) + dotted divider allowance (10+4dp)
+        int rowH = Math.round((scrollH - Ui.dp(ctx, 18)) / 7f);
+        return Math.max(Ui.dp(ctx, 52), rowH);
     }
 
     private void buildCurrentPage() {
@@ -341,8 +390,9 @@ public class PanelView extends FrameLayout {
     private void buildAppsPage() {
         LinearLayout root = Ui.vertical(ctx);
         ScrollView sv = makeScroll();
+        attachGridDragScroll(sv);
         LinearLayout col = Ui.vertical(ctx);
-        col.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 4), Ui.dp(ctx, 10), Ui.dp(ctx, 6));
+        col.setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 4), Ui.dp(ctx, 8), Ui.dp(ctx, 6));
         sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         root.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -357,6 +407,7 @@ public class PanelView extends FrameLayout {
             col.addView(empty, lp);
         } else {
             addAppGrid(col, apps);
+            fitRowsToViewport(sv, col, null, (!showAllApps && apps.size() > 2) ? Ui.dp(ctx, 14) : 0);
         }
 
         LinearLayout bar = Ui.horizontal(ctx);
@@ -387,6 +438,25 @@ public class PanelView extends FrameLayout {
         contentHost.addView(root, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
+    private void fitRowsToViewport(ScrollView sv, LinearLayout col, View header, int extraFixedPx) {
+        sv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int h = b - t;
+            if (h <= 0) return;
+            int fixed = extraFixedPx + Ui.dp(ctx, 4);
+            if (header != null) fixed += header.getHeight() + Ui.dp(ctx, 8);
+            int rowH = Math.max(Ui.dp(ctx, 52), Math.round((h - fixed) / 7f));
+            for (int i = 0; i < col.getChildCount(); i++) {
+                View child = col.getChildAt(i);
+                if (!TAG_GRID_ROW.equals(child.getTag())) continue;
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                if (lp != null && lp.height != rowH) {
+                    lp.height = rowH;
+                    child.setLayoutParams(lp);
+                }
+            }
+        });
+    }
+
     private void addDottedDivider(LinearLayout parent) {
         DottedLineView line = new DottedLineView(ctx);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 10));
@@ -398,22 +468,29 @@ public class PanelView extends FrameLayout {
 
     private void addAppGrid(LinearLayout parent, List<AppRepository.AppEntry> apps) {
         int cols = gridColumns();
+        int rowH = gridRowHeightPx();
+        boolean draggable = !showAllApps;
         if (cols == 1) {
             for (int i = 0; i < apps.size(); i++) {
-                parent.addView(makeAppListRow(apps.get(i)), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                View row = makeAppListRow(apps.get(i), i, draggable);
+                row.setTag(TAG_GRID_ROW);
+                parent.addView(row,
+                        new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowH));
                 if (!showAllApps && apps.size() > 2 && i == 1) addDottedDivider(parent);
             }
             return;
         }
         for (int i = 0; i < apps.size(); i += cols) {
             LinearLayout row = Ui.horizontal(ctx);
-            row.setGravity(Gravity.TOP);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = Ui.dp(ctx, 6);
+            row.setTag(TAG_GRID_ROW);
+            row.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowH);
+            rlp.bottomMargin = 0;
             parent.addView(row, rlp);
             for (int j = 0; j < cols; j++) {
                 if (i + j < apps.size()) {
-                    row.addView(makeAppItem(apps.get(i + j)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(makeAppItem(apps.get(i + j), i + j, draggable),
+                            new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
                 } else {
                     row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
                 }
@@ -422,11 +499,12 @@ public class PanelView extends FrameLayout {
         }
     }
 
-    private View makeAppListRow(AppRepository.AppEntry entry) {
+    private View makeAppListRow(AppRepository.AppEntry entry, int index, boolean draggable) {
         float iconDp = Prefs.getIconSizeDp(ctx);
         int listIcon = Ui.dp(ctx, iconDp * 0.9f);
         LinearLayout row = Ui.horizontal(ctx);
-        row.setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6));
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 2));
         row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
         row.setClickable(true);
 
@@ -442,21 +520,21 @@ public class PanelView extends FrameLayout {
             row.addView(fb, new LinearLayout.LayoutParams(listIcon, listIcon));
         }
 
-        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 14f, Ui.TEXT, false);
-        label.setSingleLine(true);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        llp.leftMargin = Ui.dp(ctx, 10);
-        row.addView(label, llp);
-
         row.setOnClickListener(v -> cb.launchApp(entry));
+        if (draggable) {
+            row.setOnLongClickListener(v -> {
+                startAppDrag(row, index, entry);
+                return true;
+            });
+            row.setOnDragListener(makeAppDropListener(index, row));
+        }
         return row;
     }
 
-    private View makeAppItem(AppRepository.AppEntry entry) {
+    private View makeAppItem(AppRepository.AppEntry entry, int index, boolean draggable) {
         LinearLayout item = Ui.vertical(ctx);
-        item.setGravity(Gravity.CENTER_HORIZONTAL);
-        item.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 3), Ui.dp(ctx, 2), Ui.dp(ctx, 3));
+        item.setGravity(Gravity.CENTER);
+        item.setPadding(Ui.dp(ctx, 1), Ui.dp(ctx, 3), Ui.dp(ctx, 1), Ui.dp(ctx, 3));
         item.setBackground(Ui.clickable(0x00000000, 18f, ctx));
         item.setClickable(true);
 
@@ -469,14 +547,14 @@ public class PanelView extends FrameLayout {
             iconBox.addView(iv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         } else {
             TextView fallback = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1),
-                    19f, Color.WHITE, true);
+                    21f, Color.WHITE, true);
             fallback.setGravity(Gravity.CENTER);
-            fallback.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 14f, ctx));
+            fallback.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 15f, ctx));
             iconBox.addView(fallback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
         item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
 
-        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 11.5f, Ui.TEXT, false);
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 11f, Ui.TEXT, false);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -487,7 +565,141 @@ public class PanelView extends FrameLayout {
         item.addView(label, llp);
 
         item.setOnClickListener(v -> cb.launchApp(entry));
+        if (draggable) {
+            item.setOnLongClickListener(v -> {
+                startAppDrag(item, index, entry);
+                return true;
+            });
+            item.setOnDragListener(makeAppDropListener(index, item));
+        }
         return item;
+    }
+
+    // ---------------------------------------------------------------------
+    // Long-press drag reorder
+    // ---------------------------------------------------------------------
+
+    private void startAppDrag(View view, int index, AppRepository.AppEntry entry) {
+        if (showAllApps || index < 0) return;
+        dragFromIndex = index;
+        dragSourceView = view;
+        view.setAlpha(0.35f);
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        ClipData data = ClipData.newPlainText("namuedge-app", entry.packageName == null ? "" : entry.packageName);
+        View.DragShadowBuilder shadow = new View.DragShadowBuilder(view);
+        view.startDragAndDrop(data, shadow, null, 0);
+    }
+
+    private View.OnDragListener makeAppDropListener(int index, View cell) {
+        return (v, event) -> {
+            switch (event.getAction()) {
+                case DragEvent.ACTION_DRAG_STARTED:
+                    return dragFromIndex >= 0;
+                case DragEvent.ACTION_DRAG_ENTERED:
+                    if (dragFromIndex >= 0 && index != dragFromIndex) {
+                        if (dragHoverView != null && dragHoverView != cell) {
+                            dragHoverView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                        }
+                        dragHoverView = cell;
+                        cell.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
+                    }
+                    return true;
+                case DragEvent.ACTION_DRAG_EXITED:
+                    if (dragHoverView == cell) {
+                        cell.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                        dragHoverView = null;
+                    }
+                    return true;
+                case DragEvent.ACTION_DROP:
+                    int from = dragFromIndex;
+                    resetDragState();
+                    if (from >= 0 && from != index) reorderFavorites(from, index);
+                    return true;
+                case DragEvent.ACTION_DRAG_ENDED:
+                    resetDragState();
+                    return true;
+            }
+            return true;
+        };
+    }
+
+    private void attachGridDragScroll(ScrollView sv) {
+        sv.setOnDragListener((v, event) -> {
+            switch (event.getAction()) {
+                case DragEvent.ACTION_DRAG_STARTED:
+                    return dragFromIndex >= 0;
+                case DragEvent.ACTION_DRAG_LOCATION:
+                    if (dragFromIndex >= 0) {
+                        int y = Math.round(event.getY());
+                        int edge = Ui.dp(ctx, 56);
+                        int h = v.getHeight();
+                        int dir = 0;
+                        if (y < edge) dir = -1;
+                        else if (y > h - edge) dir = 1;
+                        startDragAutoScroll((ScrollView) v, dir);
+                    }
+                    return true;
+                case DragEvent.ACTION_DROP:
+                case DragEvent.ACTION_DRAG_ENDED:
+                    stopDragAutoScroll();
+                    return true;
+            }
+            return true;
+        });
+    }
+
+    private void startDragAutoScroll(ScrollView sv, int dir) {
+        dragScrollView = sv;
+        dragScrollDirection = dir;
+        if (dir == 0) {
+            stopDragAutoScroll();
+            return;
+        }
+        if (dragScrollRunnable != null) return;
+        dragScrollRunnable = new Runnable() {
+            @Override public void run() {
+                if (dragScrollDirection == 0 || dragScrollView == null) return;
+                int step = Ui.dp(ctx, 14) * dragScrollDirection;
+                dragScrollView.smoothScrollBy(0, step);
+                handler.postDelayed(this, 50);
+            }
+        };
+        handler.postDelayed(dragScrollRunnable, 50);
+    }
+
+    private void stopDragAutoScroll() {
+        dragScrollDirection = 0;
+        if (dragScrollRunnable != null) {
+            handler.removeCallbacks(dragScrollRunnable);
+            dragScrollRunnable = null;
+        }
+    }
+
+    private void resetDragState() {
+        stopDragAutoScroll();
+        if (dragSourceView != null) {
+            dragSourceView.setAlpha(1f);
+            dragSourceView.setScaleX(1f);
+            dragSourceView.setScaleY(1f);
+        }
+        if (dragHoverView != null) {
+            dragHoverView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+        }
+        dragFromIndex = -1;
+        dragSourceView = null;
+        dragHoverView = null;
+        dragScrollView = null;
+    }
+
+    private void reorderFavorites(int from, int to) {
+        List<AppRepository.AppEntry> favs = new ArrayList<>(AppRepository.getFavorites(ctx));
+        if (from < 0 || to < 0 || from >= favs.size() || to >= favs.size()) return;
+        AppRepository.AppEntry moved = favs.remove(from);
+        favs.add(to, moved);
+        Set<String> ordered = new LinkedHashSet<>();
+        for (AppRepository.AppEntry e : favs) ordered.add(e.packageName);
+        Prefs.setFavorites(ctx, ordered);
+        buildCurrentPage();
     }
 
     private void enterEditMode() {
@@ -889,9 +1101,13 @@ public class PanelView extends FrameLayout {
         List<ToolItem> items = buildToolItems();
         int cols = gridColumns();
         if (cols == 1) {
+            int rowH = gridRowHeightPx();
             for (ToolItem item : items) {
-                col.addView(makeToolListRow(item), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                View row = makeToolListRow(item);
+                row.setTag(TAG_GRID_ROW);
+                col.addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowH));
             }
+            fitRowsToViewport(sv, col, heading, 0);
         } else {
             for (int i = 0; i < items.size(); i += cols) {
                 LinearLayout row = Ui.horizontal(ctx);
@@ -914,7 +1130,8 @@ public class PanelView extends FrameLayout {
     private View makeToolListRow(ToolItem item) {
         int listIcon = Ui.dp(ctx, Prefs.getIconSizeDp(ctx) * 0.85f);
         LinearLayout row = Ui.horizontal(ctx);
-        row.setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 6));
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 2));
         row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
         row.setClickable(true);
 
@@ -922,12 +1139,6 @@ public class PanelView extends FrameLayout {
         circle.setGravity(Gravity.CENTER);
         circle.setBackground(Ui.circle(item.color, ctx));
         row.addView(circle, new LinearLayout.LayoutParams(listIcon, listIcon));
-
-        TextView label = Ui.text(ctx, item.label, 14f, Ui.TEXT, false);
-        label.setSingleLine(true);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        llp.leftMargin = Ui.dp(ctx, 10);
-        row.addView(label, llp);
 
         row.setOnClickListener(v -> {
             Intent i = new Intent(item.intent);

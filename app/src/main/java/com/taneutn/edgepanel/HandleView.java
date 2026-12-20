@@ -31,6 +31,7 @@ public class HandleView extends View {
     private int borderColor = Prefs.DEFAULT_BORDER_COLOR;
     private float borderWidthDp = 0f;
     private float cornerRadiusDp = 4f;
+    private int restHiddenPx = 0;
     private Listener listener;
 
     private int windowY;
@@ -51,8 +52,8 @@ public class HandleView extends View {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 listener.onHandleLongPress();
                 animate().cancel();
-                animate().scaleX(1.18f).scaleY(1.18f).setDuration(130)
-                        .setInterpolator(new DecelerateInterpolator()).start();
+                animate().scaleX(1.18f).scaleY(1.18f).translationX(inwardRestTranslation()).setDuration(150)
+                        .setInterpolator(new OvershootInterpolator(1.5f)).start();
             }
         }
     };
@@ -82,6 +83,12 @@ public class HandleView extends View {
 
     public void setWindowY(int y) { windowY = y; }
 
+    public void setRestHidden(int px) { restHiddenPx = Math.max(0, px); }
+
+    private float inwardRestTranslation() {
+        return (rightSide ? -1f : 1f) * restHiddenPx;
+    }
+
     private void updatePivot() {
         setPivotX(rightSide ? getWidth() : 0f);
         setPivotY(getHeight() / 2f);
@@ -95,8 +102,8 @@ public class HandleView extends View {
 
     private void bounceBack() {
         animate().cancel();
-        animate().scaleX(1f).scaleY(1f).setDuration(360)
-                .setInterpolator(new OvershootInterpolator(2.4f)).start();
+        animate().scaleX(1f).scaleY(1f).translationX(0f).setDuration(380)
+                .setInterpolator(new OvershootInterpolator(2.2f)).start();
     }
 
     @Override
@@ -147,8 +154,8 @@ public class HandleView extends View {
                 removeCallbacks(longPressRunnable);
                 postDelayed(longPressRunnable, 520);
                 animate().cancel();
-                animate().scaleX(1.12f).scaleY(1.10f).setDuration(130)
-                        .setInterpolator(new DecelerateInterpolator()).start();
+                animate().scaleX(1.12f).scaleY(1.10f).translationX(inwardRestTranslation()).setDuration(190)
+                        .setInterpolator(new OvershootInterpolator(1.5f)).start();
                 return true;
 
             case MotionEvent.ACTION_MOVE: {

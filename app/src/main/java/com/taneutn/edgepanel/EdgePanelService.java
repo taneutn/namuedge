@@ -194,13 +194,15 @@ public class EdgePanelService extends Service {
         float borderWidthDp = Prefs.getHandleBorderWidthDp(this);
         float cornerRadiusDp = Prefs.getHandleCornerRadiusDp(this);
         int handleW = Math.max(Ui.dp(this, 36), Ui.dp(this, widthDp) + Ui.dp(this, 18));
+        int restHidden = Math.max(0, Math.round(Ui.dp(this, widthDp) * 0.62f));
         int baseH = Ui.dp(this, 64);
         int handleH = Math.max(Ui.dp(this, 32), Math.round(baseH * Prefs.getHandleSize(this)));
 
         if (handleView != null && handleParams != null && handleHeightPx == handleH
                 && handleRight == right && handleWidthPx == handleW) {
             handleView.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, cornerRadiusDp);
-            handleParams.x = right ? screenW - handleW : 0;
+            handleView.setRestHidden(restHidden);
+            handleParams.x = right ? screenW - handleW + restHidden : -restHidden;
             int minY = Ui.dp(this, 28);
             int maxY = Math.max(minY, screenH - handleH - Ui.dp(this, 28));
             int y = Math.round((screenH - handleH) * Prefs.getHandleY(this));
@@ -215,6 +217,7 @@ public class EdgePanelService extends Service {
         removeHandle();
         HandleView hv = new HandleView(this);
         hv.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, cornerRadiusDp);
+        hv.setRestHidden(restHidden);
         hv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyGesturePriority(v));
         hv.setListener(new HandleView.Listener() {
             @Override public void onHandleSwipeStart() { showPanel(); }
@@ -247,8 +250,8 @@ public class EdgePanelService extends Service {
             }
             @Override public void onHandleLongPress() {
                 if (!Prefs.isLongPressAi(EdgePanelService.this)) return;
-                if (!AppRepository.launchAiSelect(EdgePanelService.this)) {
-                    Toast.makeText(EdgePanelService.this, "AI 셀렉트를 찾을 수 없습니다.", Toast.LENGTH_SHORT).show();
+                if (!AppRepository.launchCircleToSearch(EdgePanelService.this)) {
+                    Toast.makeText(EdgePanelService.this, "서클앤서치/어시스턴트를 찾을 수 없습니다. 기본 어시스턴트를 설정해 주세요.", Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -265,7 +268,7 @@ public class EdgePanelService extends Service {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = right ? screenW - handleW : 0;
+        lp.x = right ? screenW - handleW + restHidden : -restHidden;
         lp.y = y;
         hv.setWindowY(y);
         try {
