@@ -740,17 +740,61 @@ public class PanelView extends FrameLayout {
         leftTitle.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 6));
         leftCard.addView(leftTitle);
 
+        // Search bar (One UI style: small -> expands with gradient glow on focus)
+        FrameLayout searchContainer = new FrameLayout(ctx);
+        GradientDrawable searchBg = Ui.rounded(0xFFF2F4F6, 18f, ctx);
+        searchBg.setStroke(Ui.dp(ctx, 1), 0xFFBFC4CE);
+        searchContainer.setBackground(searchBg);
+        searchContainer.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 12), Ui.dp(ctx, 6));
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 36));
+        scLp.bottomMargin = Ui.dp(ctx, 8);
+        leftCard.addView(searchContainer, scLp);
+
         EditText search = new EditText(ctx);
         search.setHint("앱 검색");
         search.setSingleLine(true);
-        search.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8));
-        search.setBackground(Ui.rounded(0xFFF2F4F6, 12f, ctx));
-        leftCard.addView(search, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        search.setBackground(null);
+        search.setPadding(0, 0, 0, 0);
+        searchContainer.addView(search, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        final int smallH = Ui.dp(ctx, 36);
+        final int bigH = Ui.dp(ctx, 48);
+        final ValueAnimator[] searchAnim = new ValueAnimator[1];
+        search.setOnFocusChangeListener((v, hasFocus) -> {
+            if (searchAnim[0] != null) searchAnim[0].cancel();
+            ValueAnimator anim = ValueAnimator.ofFloat(hasFocus ? 0f : 1f, hasFocus ? 1f : 0f);
+            searchAnim[0] = anim;
+            anim.setDuration(260);
+            anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            anim.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                int h = (int) (smallH + (bigH - smallH) * t);
+                ViewGroup.LayoutParams lp = searchContainer.getLayoutParams();
+                lp.height = h;
+                searchContainer.setLayoutParams(lp);
+                int stroke = (int) (1 + 2 * t);
+                int strokeColor = lerpColor(0xFFBFC4CE, Ui.ACCENT, t);
+                int bgColor = lerpColor(0xFFF2F4F6, 0xFFFFFFFF, t);
+                searchBg.setStroke(Ui.dp(ctx, stroke), strokeColor);
+                searchBg.setColor(bgColor);
+                searchContainer.setElevation(Ui.dp(ctx, 2) * t);
+            });
+            anim.start();
+        });
 
         ScrollView leftScroll = makeScroll();
         LinearLayout leftList = Ui.vertical(ctx);
         leftScroll.addView(leftList, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         leftCard.addView(leftScroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // grid columns based on left width
+        int screenWdp = (int) (ctx.getResources().getDisplayMetrics().widthPixels / ctx.getResources().getDisplayMetrics().density);
+        int leftWidthDp = (screenWdp - 36) / 2;
+        int iconDp = (int) Prefs.getIconSizeDp(ctx);
+        int colSpacing = Ui.dp(ctx, 8);
+        int cols = Math.max(1, (leftWidthDp - Ui.dp(ctx, 20)) / (iconDp + Ui.dp(ctx, 12)));
+        if (cols > 6) cols = 6;
+        final int gridCols = cols;
 
         LinearLayout rightCard = Ui.vertical(ctx);
         rightCard.setBackground(Ui.rounded(0xE6FFFFFF, 20f, ctx));
@@ -791,10 +835,26 @@ public class PanelView extends FrameLayout {
                 if (entry == null) continue;
                 rightList.addView(makeEditRow(entry, false, rebuildHolder[0]), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
             }
+            List<AppRepository.AppEntry> avail = new ArrayList<>();
             for (AppRepository.AppEntry entry : AppRepository.load(ctx)) {
                 if (workingFavorites.contains(entry.packageName)) continue;
                 if (!query[0].isEmpty() && (entry.label == null || !entry.label.toLowerCase().contains(query[0].toLowerCase()))) continue;
-                leftList.addView(makeEditRow(entry, true, rebuildHolder[0]), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                avail.add(entry);
+            }
+            for (int i = 0; i < avail.size(); i += gridCols) {
+                LinearLayout row = Ui.horizontal(ctx);
+                row.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                rlp.bottomMargin = Ui.dp(ctx, 6);
+                leftList.addView(row, rlp);
+                for (int j = 0; j < gridCols; j++) {
+                    if (i + j < avail.size()) {
+                        row.addView(makeEditGridCell(avail.get(i + j), rebuildHolder[0]),
+                                new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                    } else {
+                        row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                    }
+                }
             }
         };
         rebuildHolder[0] = rebuild;
@@ -854,6 +914,53 @@ public class PanelView extends FrameLayout {
         row.addView(action, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
 
         return row;
+    }
+
+    private View makeEditGridCell(AppRepository.AppEntry entry, Runnable rebuild) {
+        LinearLayout cell = Ui.vertical(ctx);
+        cell.setGravity(Gravity.CENTER);
+        cell.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4));
+        cell.setBackground(Ui.clickable(0x00000000, 14f, ctx));
+        cell.setClickable(true);
+
+        int iconSize = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
+        FrameLayout iconBox = new FrameLayout(ctx);
+        if (entry.icon != null) {
+            ImageView iv = new ImageView(ctx);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(entry.icon);
+            iconBox.addView(iv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        } else {
+            TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 18f, Color.WHITE, true);
+            fb.setGravity(Gravity.CENTER);
+            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 12f, ctx));
+            iconBox.addView(fb, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
+        cell.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
+
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 11f, Ui.TEXT, false);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(1);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        llp.topMargin = Ui.dp(ctx, 4);
+        cell.addView(label, llp);
+
+        cell.setOnClickListener(v -> {
+            workingFavorites.add(entry.packageName);
+            rebuild.run();
+        });
+        return cell;
+    }
+
+    private int lerpColor(int c1, int c2, float t) {
+        int a1 = (c1 >> 24) & 0xFF, r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
+        int a2 = (c2 >> 24) & 0xFF, r2 = (c2 >> 16) & 0xFF, g2 = (c2 >> 8) & 0xFF, b2 = c2 & 0xFF;
+        int a = (int) (a1 + (a2 - a1) * t);
+        int r = (int) (r1 + (r2 - r1) * t);
+        int g = (int) (g1 + (g2 - g1) * t);
+        int b = (int) (b1 + (b2 - b1) * t);
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     private void hideEditOverlay() {
