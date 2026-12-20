@@ -194,7 +194,7 @@ public class EdgePanelService extends Service {
         float borderWidthDp = Prefs.getHandleBorderWidthDp(this);
         float outerCornerDp = Prefs.getHandleOuterCornerDp(this);
         float innerCornerDp = Prefs.getHandleInnerCornerDp(this);
-        int handleW = Math.max(Ui.dp(this, 36), Ui.dp(this, widthDp) + Ui.dp(this, 18));
+        int handleW = Math.max(Ui.dp(this, 36), Ui.dp(this, widthDp) + Ui.dp(this, 18)) + Ui.dp(this, 24);
         int restHidden = Math.max(0, Math.round(Ui.dp(this, widthDp) * 0.62f));
         int baseH = Ui.dp(this, 64);
         int handleH = Math.max(Ui.dp(this, 32), Math.round(baseH * Prefs.getHandleSize(this)));
