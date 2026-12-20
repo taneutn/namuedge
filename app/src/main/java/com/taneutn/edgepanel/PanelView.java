@@ -746,9 +746,13 @@ public class PanelView extends FrameLayout {
         searchBg.setStroke(Ui.dp(ctx, 1), 0xFFBFC4CE);
         searchContainer.setBackground(searchBg);
         searchContainer.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 12), Ui.dp(ctx, 6));
-        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 36));
+        LinearLayout searchRow = Ui.horizontal(ctx);
+        searchRow.setGravity(Gravity.START);
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(0, Ui.dp(ctx, 36), 0.35f);
         scLp.bottomMargin = Ui.dp(ctx, 8);
-        leftCard.addView(searchContainer, scLp);
+        leftCard.addView(searchRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        searchRow.addView(searchContainer, scLp);
+        searchRow.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 0.65f));
 
         EditText search = new EditText(ctx);
         search.setHint("앱 검색");
@@ -830,10 +834,26 @@ public class PanelView extends FrameLayout {
         Runnable rebuild = () -> {
             leftList.removeAllViews();
             rightList.removeAllViews();
+            int rightCols = Math.max(1, Prefs.getAppColumns(ctx));
+            List<AppRepository.AppEntry> selected = new ArrayList<>();
             for (String pkg : workingFavorites) {
                 AppRepository.AppEntry entry = findApp(pkg);
-                if (entry == null) continue;
-                rightList.addView(makeEditRow(entry, false, rebuildHolder[0]), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                if (entry != null) selected.add(entry);
+            }
+            for (int i = 0; i < selected.size(); i += rightCols) {
+                LinearLayout row = Ui.horizontal(ctx);
+                row.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                rlp.bottomMargin = Ui.dp(ctx, 6);
+                rightList.addView(row, rlp);
+                for (int j = 0; j < rightCols; j++) {
+                    if (i + j < selected.size()) {
+                        row.addView(makeEditGridCell(selected.get(i + j), false, rebuildHolder[0]),
+                                new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                    } else {
+                        row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                    }
+                }
             }
             List<AppRepository.AppEntry> avail = new ArrayList<>();
             for (AppRepository.AppEntry entry : AppRepository.load(ctx)) {
@@ -849,7 +869,7 @@ public class PanelView extends FrameLayout {
                 leftList.addView(row, rlp);
                 for (int j = 0; j < gridCols; j++) {
                     if (i + j < avail.size()) {
-                        row.addView(makeEditGridCell(avail.get(i + j), rebuildHolder[0]),
+                        row.addView(makeEditGridCell(avail.get(i + j), true, rebuildHolder[0]),
                                 new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
                     } else {
                         row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
@@ -916,7 +936,7 @@ public class PanelView extends FrameLayout {
         return row;
     }
 
-    private View makeEditGridCell(AppRepository.AppEntry entry, Runnable rebuild) {
+    private View makeEditGridCell(AppRepository.AppEntry entry, boolean addMode, Runnable rebuild) {
         LinearLayout cell = Ui.vertical(ctx);
         cell.setGravity(Gravity.CENTER);
         cell.setPadding(Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4));
@@ -947,9 +967,20 @@ public class PanelView extends FrameLayout {
         cell.addView(label, llp);
 
         cell.setOnClickListener(v -> {
-            workingFavorites.add(entry.packageName);
+            if (addMode) workingFavorites.add(entry.packageName);
+            else workingFavorites.remove(entry.packageName);
             rebuild.run();
         });
+        if (!addMode) {
+            TextView badge = Ui.text(ctx, "−", 14f, 0xFFFF6B6B, true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setPadding(Ui.dp(ctx, 6), Ui.dp(ctx, 2), Ui.dp(ctx, 6), Ui.dp(ctx, 2));
+            badge.setOnClickListener(v -> {
+                workingFavorites.remove(entry.packageName);
+                rebuild.run();
+            });
+            cell.addView(badge, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        }
         return cell;
     }
 
