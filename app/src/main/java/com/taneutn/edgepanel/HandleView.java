@@ -55,7 +55,7 @@ public class HandleView extends View {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 listener.onHandleLongPress();
                 animate().cancel();
-                animate().scaleX(1.18f).scaleY(1.18f).translationX(inwardRestTranslation()).setDuration(150)
+                animate().scaleX(1.18f).scaleY(1.18f).setDuration(150)
                         .setInterpolator(new OvershootInterpolator(1.5f)).start();
             }
         }
@@ -175,9 +175,8 @@ public class HandleView extends View {
                 postDelayed(longPressRunnable, 450);
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 animate().cancel();
-                setTranslationX(inwardRestTranslation());
-                setScaleX(1.12f);
-                setScaleY(1.10f);
+                animate().scaleX(1.12f).scaleY(1.10f).translationX(inwardRestTranslation()).setDuration(120)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
                 return true;
 
             case MotionEvent.ACTION_MOVE: {

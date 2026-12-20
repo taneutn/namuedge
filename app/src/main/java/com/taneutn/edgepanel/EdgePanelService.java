@@ -251,9 +251,15 @@ public class EdgePanelService extends Service {
             }
             @Override public void onHandleLongPress() {
                 if (!Prefs.isLongPressAi(EdgePanelService.this)) return;
-                if (!AppRepository.launchCircleToSearch(EdgePanelService.this)) {
+                removePanelImmediate();
+                removeHandle();
+                boolean ok = AppRepository.launchCircleToSearch(EdgePanelService.this);
+                if (!ok) {
                     Toast.makeText(EdgePanelService.this, "서클앤서치/어시스턴트를 찾을 수 없습니다. 기본 어시스턴트를 설정해 주세요.", Toast.LENGTH_SHORT).show();
                 }
+                handler.postDelayed(() -> {
+                    if (running) addOrUpdateHandle();
+                }, 1200);
             }
         });
 
