@@ -3,6 +3,7 @@ package com.taneutn.edgepanel;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.View;
 
@@ -14,7 +15,8 @@ public class HandlePreviewView extends View {
     private float widthDp = 8f;
     private int borderColor = Prefs.DEFAULT_BORDER_COLOR;
     private float borderWidthDp = 0f;
-    private float cornerRadiusDp = 4f;
+    private float outerRadiusDp = 4f;
+    private float innerRadiusDp = 4f;
     private float sizeFactor = 1f;
 
     public HandlePreviewView(Context c) {
@@ -23,14 +25,15 @@ public class HandlePreviewView extends View {
     }
 
     public void setState(boolean rightSide, int handleColor, int transparency, float widthDp,
-                         int borderColor, float borderWidthDp, float cornerRadiusDp, float sizeFactor) {
+                         int borderColor, float borderWidthDp, float outerRadiusDp, float innerRadiusDp, float sizeFactor) {
         this.rightSide = rightSide;
         this.handleColor = handleColor;
         this.transparency = Math.max(0, Math.min(90, transparency));
         this.widthDp = Math.max(2f, Math.min(64f, widthDp));
         this.borderColor = borderColor | 0xFF000000;
         this.borderWidthDp = Math.max(0f, Math.min(6f, borderWidthDp));
-        this.cornerRadiusDp = Math.max(0f, Math.min(32f, cornerRadiusDp));
+        this.outerRadiusDp = Math.max(0f, Math.min(32f, outerRadiusDp));
+        this.innerRadiusDp = Math.max(0f, Math.min(32f, innerRadiusDp));
         this.sizeFactor = Math.max(0.5f, Math.min(6f, sizeFactor));
         invalidate();
     }
@@ -62,20 +65,36 @@ public class HandlePreviewView extends View {
         float barTop = card.centerY() - barH / 2f;
         RectF bar = new RectF(barLeft, barTop, barLeft + barW, barTop + barH);
 
-        float radius = Math.min(Ui.dp(c, cornerRadiusDp * 0.8f), Math.min(bar.width(), bar.height()) / 2f);
+        float maxR = Math.min(bar.width(), bar.height()) / 2f;
+        float outerR = Math.min(Ui.dp(c, outerRadiusDp * 0.8f), maxR);
+        float innerR = Math.min(Ui.dp(c, innerRadiusDp * 0.8f), maxR);
+        float tl, tr, br, bl;
+        if (rightSide) { tl = innerR; tr = outerR; br = outerR; bl = innerR; }
+        else { tl = outerR; tr = innerR; br = innerR; bl = outerR; }
+
+        Path path = new Path();
+        path.moveTo(bar.left + tl, bar.top);
+        path.lineTo(bar.right - tr, bar.top);
+        path.quadTo(bar.right, bar.top, bar.right, bar.top + tr);
+        path.lineTo(bar.right, bar.bottom - br);
+        path.quadTo(bar.right, bar.bottom, bar.right - br, bar.bottom);
+        path.lineTo(bar.left + bl, bar.bottom);
+        path.quadTo(bar.left, bar.bottom, bar.left, bar.bottom - bl);
+        path.lineTo(bar.left, bar.top + tl);
+        path.quadTo(bar.left, bar.top, bar.left + tl, bar.top);
+        path.close();
+
         int alpha = Math.round(255f * (100 - transparency) / 100f);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Ui.blend(handleColor, alpha));
-        canvas.drawRoundRect(bar, radius, radius, paint);
+        canvas.drawPath(path, paint);
 
         if (borderWidthDp > 0f) {
             float bw = Math.min(Ui.dp(c, Math.max(1f, borderWidthDp * 0.8f)), Math.min(bar.width(), bar.height()) / 2f);
-            float innerR = Math.max(0f, radius - bw / 2f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(bw);
             paint.setColor(Ui.blend(borderColor, alpha));
-            RectF strokeRect = new RectF(bar.left + bw / 2f, bar.top + bw / 2f, bar.right - bw / 2f, bar.bottom - bw / 2f);
-            canvas.drawRoundRect(strokeRect, innerR, innerR, paint);
+            canvas.drawPath(path, paint);
             paint.setStyle(Paint.Style.FILL);
         }
     }

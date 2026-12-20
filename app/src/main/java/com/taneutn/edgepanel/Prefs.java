@@ -24,6 +24,8 @@ public final class Prefs {
     public static final String KEY_HANDLE_BORDER_COLOR = "handle_border_color";
     public static final String KEY_HANDLE_BORDER_WIDTH = "handle_border_width_dp";
     public static final String KEY_HANDLE_CORNER_RADIUS = "handle_corner_radius_dp";
+    public static final String KEY_HANDLE_OUTER_CORNER = "handle_outer_corner_dp";
+    public static final String KEY_HANDLE_INNER_CORNER = "handle_inner_corner_dp";
     public static final String KEY_HANDLE_SIZE = "handle_size";
     public static final String KEY_GESTURE_PRIORITY = "gesture_priority";
     public static final String KEY_SCREEN_MODE = "screen_mode";
@@ -106,6 +108,24 @@ public final class Prefs {
     }
     public static void setHandleCornerRadiusDp(Context c, float v) {
         sp(c).edit().putFloat(KEY_HANDLE_CORNER_RADIUS, clamp(v, 0f, 32f)).apply();
+    }
+
+    public static float getHandleOuterCornerDp(Context c) {
+        if (sp(c).contains(KEY_HANDLE_OUTER_CORNER))
+            return clamp(sp(c).getFloat(KEY_HANDLE_OUTER_CORNER, 4f), 0f, 32f);
+        return getHandleCornerRadiusDp(c);
+    }
+    public static void setHandleOuterCornerDp(Context c, float v) {
+        sp(c).edit().putFloat(KEY_HANDLE_OUTER_CORNER, clamp(v, 0f, 32f)).apply();
+    }
+
+    public static float getHandleInnerCornerDp(Context c) {
+        if (sp(c).contains(KEY_HANDLE_INNER_CORNER))
+            return clamp(sp(c).getFloat(KEY_HANDLE_INNER_CORNER, 4f), 0f, 32f);
+        return getHandleCornerRadiusDp(c);
+    }
+    public static void setHandleInnerCornerDp(Context c, float v) {
+        sp(c).edit().putFloat(KEY_HANDLE_INNER_CORNER, clamp(v, 0f, 32f)).apply();
     }
 
     public static final int DEFAULT_BORDER_COLOR = 0xFFFFFFFF;

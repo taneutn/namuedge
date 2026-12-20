@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
             previewView.setState(Prefs.isRightSide(this), Prefs.getHandleColor(this),
                     Prefs.getHandleTransparency(this), Prefs.getHandleWidthDp(this),
                     Prefs.getHandleBorderColor(this), Prefs.getHandleBorderWidthDp(this),
-                    Prefs.getHandleCornerRadiusDp(this), Prefs.getHandleSize(this));
+                    Prefs.getHandleOuterCornerDp(this), Prefs.getHandleInnerCornerDp(this), Prefs.getHandleSize(this));
         }
     }
 
@@ -741,27 +741,48 @@ public class MainActivity extends Activity {
         wlp.topMargin = Ui.dp(this, 2);
         box.addView(widthBar, wlp);
 
-        // Corner radius
-        box.addView(valueHeader("핸들 모서리 둥글기",
-                Ui.text(this, String.format(java.util.Locale.US, "%.1f dp", Prefs.getHandleCornerRadiusDp(this)), 13f, Ui.ACCENT, true)));
-        final TextView cornerValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
-        SeekBar cornerBar = accentSeekBar(320, Math.round(Prefs.getHandleCornerRadiusDp(this) * 10f));
-        cornerBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        // Corner radius (wall side / outer)
+        box.addView(valueHeader("핸들 모서리 둥글기 (벽쪽)",
+                Ui.text(this, String.format(java.util.Locale.US, "%.1f dp", Prefs.getHandleOuterCornerDp(this)), 13f, Ui.ACCENT, true)));
+        final TextView outerCornerValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar outerCornerBar = accentSeekBar(320, Math.round(Prefs.getHandleOuterCornerDp(this) * 10f));
+        outerCornerBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) {
                     float dp = progress / 10f;
-                    Prefs.setHandleCornerRadiusDp(MainActivity.this, dp);
-                    cornerValue.setText(String.format(java.util.Locale.US, "%.1f dp", dp));
+                    Prefs.setHandleOuterCornerDp(MainActivity.this, dp);
+                    outerCornerValue.setText(String.format(java.util.Locale.US, "%.1f dp", dp));
                     refreshPreview();
                 }
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
-        LinearLayout.LayoutParams crlp2 = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        crlp2.topMargin = Ui.dp(this, 2);
-        crlp2.bottomMargin = Ui.dp(this, 8);
-        box.addView(cornerBar, crlp2);
+        LinearLayout.LayoutParams oclp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        oclp.topMargin = Ui.dp(this, 2);
+        box.addView(outerCornerBar, oclp);
+
+        // Corner radius (display side / inner)
+        box.addView(valueHeader("핸들 모서리 둥글기 (디스플레이쪽)",
+                Ui.text(this, String.format(java.util.Locale.US, "%.1f dp", Prefs.getHandleInnerCornerDp(this)), 13f, Ui.ACCENT, true)));
+        final TextView innerCornerValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar innerCornerBar = accentSeekBar(320, Math.round(Prefs.getHandleInnerCornerDp(this) * 10f));
+        innerCornerBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    float dp = progress / 10f;
+                    Prefs.setHandleInnerCornerDp(MainActivity.this, dp);
+                    innerCornerValue.setText(String.format(java.util.Locale.US, "%.1f dp", dp));
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams iclp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        iclp.topMargin = Ui.dp(this, 2);
+        iclp.bottomMargin = Ui.dp(this, 8);
+        box.addView(innerCornerBar, iclp);
 
         // Border color
         LinearLayout borderColorRow = Ui.horizontal(this);

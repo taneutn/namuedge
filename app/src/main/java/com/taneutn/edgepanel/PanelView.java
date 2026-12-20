@@ -128,11 +128,13 @@ public class PanelView extends FrameLayout {
         int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int cols = Prefs.getAppColumns(ctx);
-        // Slimmer panel card: 30% smaller area than v1.0.3, then ~18% narrower (v1.0.5), then 30% narrower again
+        // Slimmer panel card: 30% smaller area than v1.0.3, then ~18% narrower (v1.0.5), then 30% narrower again,
+        // then 10% wider again in v1.0.7
         float areaScale = (float) (Math.sqrt(0.70) * 0.82 * 0.70);
-        int desired = Math.round(Ui.dp(ctx, (cols == 2 ? 360 : 300) * areaScale));
-        int minW = Math.round(Ui.dp(ctx, 300 * areaScale));
-        panelWidthPx = Math.min(desired, Math.max(minW, Math.round(screenW * 0.58f * areaScale)));
+        float widthScale = areaScale * 1.10f;
+        int desired = Math.round(Ui.dp(ctx, (cols == 2 ? 360 : 300) * widthScale));
+        int minW = Math.round(Ui.dp(ctx, 300 * widthScale));
+        panelWidthPx = Math.min(desired, Math.max(minW, Math.round(screenW * 0.58f * widthScale)));
 
         safeArea = new FrameLayout(ctx);
         addView(safeArea, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));

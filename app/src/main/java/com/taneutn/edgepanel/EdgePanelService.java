@@ -192,7 +192,8 @@ public class EdgePanelService extends Service {
         float widthDp = Prefs.getHandleWidthDp(this);
         int borderColor = Prefs.getHandleBorderColor(this);
         float borderWidthDp = Prefs.getHandleBorderWidthDp(this);
-        float cornerRadiusDp = Prefs.getHandleCornerRadiusDp(this);
+        float outerCornerDp = Prefs.getHandleOuterCornerDp(this);
+        float innerCornerDp = Prefs.getHandleInnerCornerDp(this);
         int handleW = Math.max(Ui.dp(this, 36), Ui.dp(this, widthDp) + Ui.dp(this, 18));
         int restHidden = Math.max(0, Math.round(Ui.dp(this, widthDp) * 0.62f));
         int baseH = Ui.dp(this, 64);
@@ -200,7 +201,7 @@ public class EdgePanelService extends Service {
 
         if (handleView != null && handleParams != null && handleHeightPx == handleH
                 && handleRight == right && handleWidthPx == handleW) {
-            handleView.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, cornerRadiusDp);
+            handleView.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, outerCornerDp, innerCornerDp);
             handleView.setRestHidden(restHidden);
             handleParams.x = right ? screenW - handleW + restHidden : -restHidden;
             int minY = Ui.dp(this, 28);
@@ -216,7 +217,7 @@ public class EdgePanelService extends Service {
 
         removeHandle();
         HandleView hv = new HandleView(this);
-        hv.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, cornerRadiusDp);
+        hv.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, outerCornerDp, innerCornerDp);
         hv.setRestHidden(restHidden);
         hv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyGesturePriority(v));
         hv.setListener(new HandleView.Listener() {
