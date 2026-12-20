@@ -41,6 +41,7 @@ public class HandleView extends View {
     private int touchSlop;
     private float downRawX, downRawY;
     private int downWindowY;
+    private long downTimeMs;
     private boolean dragging;
     private boolean swiping;
     private boolean moved;
@@ -166,6 +167,7 @@ public class HandleView extends View {
                 downRawX = ev.getRawX();
                 downRawY = ev.getRawY();
                 downWindowY = windowY;
+                downTimeMs = android.os.SystemClock.uptimeMillis();
                 dragging = false;
                 swiping = false;
                 moved = false;
@@ -199,18 +201,21 @@ public class HandleView extends View {
                     return true;
                 }
                 if (!moved && (adx > touchSlop * 4f || ady > touchSlop * 4f)) {
-                    moved = true;
-                    removeCallbacks(longPressRunnable);
                     if (inward > 0 && adx >= ady * 0.85f) {
+                        moved = true;
+                        removeCallbacks(longPressRunnable);
                         swiping = true;
                         swipeProgress = swipeProgressForInward(inward);
                         listener.onHandleSwipeStart();
                         listener.onHandleSwipeProgress(swipeProgress);
                     } else if (ady > touchSlop && ady > adx * 1.1f) {
+                        moved = true;
+                        removeCallbacks(longPressRunnable);
                         dragging = true;
                         int actual = listener.onHandleDragTo(downWindowY + Math.round(dy));
                         windowY = actual;
                     }
+                    // Otherwise: finger jitter / ambiguous movement - keep long-press timer alive.
                 }
                 return true;
             }
@@ -219,6 +224,12 @@ public class HandleView extends View {
             case MotionEvent.ACTION_CANCEL: {
                 removeCallbacks(longPressRunnable);
                 boolean cancelled = action == MotionEvent.ACTION_CANCEL;
+                long held = android.os.SystemClock.uptimeMillis() - downTimeMs;
+                if (!longPressed && !swiping && !dragging && !cancelled && held >= 450) {
+                    longPressed = true;
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    listener.onHandleLongPress();
+                }
                 if (swiping) {
                     swiping = false;
                     bounceBack();
