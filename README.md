@@ -1,8 +1,9 @@
-# Edge 패널 (ZUI / Android용 독립 APK)
+# namuedge (ZUI / Android용 독립 엣지 패널 APK)
 
 One UI 9 스타일의 **독립 엣지 패널 앱**입니다. 루팅이나 프레임워크 패치 없이 ZUI를 포함한 일반 Android 기기에서 동작합니다.
 
-- 패키지: `com.taneutn.edgepanel`
+- 앱 이름: **namuedge**
+- 패키지: `com.taneutn.edgepanel` (기존 v1.0.0 설치본과의 덮어쓰기 업데이트 호환을 위해 유지)
 - 최소 Android: 10 (API 29)
 - 대상 Android: 16 (API 36) / Android 17(ZUI) 동작
 - 언어: Java (Android SDK 표준 위젯만 사용, 외부 라이브러리 없음)
@@ -30,7 +31,7 @@ One UI 9 스타일의 **독립 엣지 패널 앱**입니다. 루팅이나 프레
 
 ## 설치
 
-1. [Releases](../../releases/latest)에서 최신 `edge-panel-vX.Y.Z.apk`를 내려받습니다.
+1. [Releases](../../releases/latest)에서 최신 `namuedge-vX.Y.Z.apk`를 내려받습니다.
 2. APK를 설치합니다. (출처를 알 수 없는 앱 설치 허용 필요)
 3. 앱을 열고 **다른 앱 위에 표시** 권한을 허용합니다. → 엣지 핸들이 화면 가장자리에 나타납니다.
 4. 선택 권한

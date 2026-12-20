@@ -275,7 +275,7 @@ public class PanelView extends FrameLayout {
         LinearLayout col = Ui.vertical(ctx);
         col.setGravity(Gravity.CENTER);
         col.setPadding(Ui.dp(ctx, 28), Ui.dp(ctx, 40), Ui.dp(ctx, 28), Ui.dp(ctx, 40));
-        TextView msg = Ui.text(ctx, "표시할 패널이 없습니다.\nEdge 패널 설정에서 패널을 켜 주세요.", 15f, Ui.TEXT_SUB, false);
+        TextView msg = Ui.text(ctx, "표시할 패널이 없습니다.\nnamuedge 설정에서 패널을 켜 주세요.", 15f, Ui.TEXT_SUB, false);
         msg.setGravity(Gravity.CENTER);
         msg.setLineSpacing(Ui.dp(ctx, 4), 1f);
         col.addView(msg);

@@ -87,8 +87,8 @@ public class EdgePanelService extends Service {
     private void createNotificationChannel() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm == null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Edge 패널 서비스", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("엣지 패널 핸들과 오버레이를 유지합니다.");
+        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "namuedge 서비스", NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription("namuedge 엣지 패널 핸들과 오버레이를 유지합니다.");
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
     }
@@ -101,7 +101,7 @@ public class EdgePanelService extends Service {
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_edge)
                 .setColor(0xFF5C9BFF)
-                .setContentTitle("Edge 패널")
+                .setContentTitle("namuedge")
                 .setContentText("엣지 패널이 실행 중입니다")
                 .setContentIntent(pi)
                 .setOngoing(true)

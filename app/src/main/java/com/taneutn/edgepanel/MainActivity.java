@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
         });
 
         // Header
-        TextView title = Ui.text(this, "Edge 패널", 30f, Ui.TEXT, true);
+        TextView title = Ui.text(this, "namuedge", 30f, Ui.TEXT, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         tlp.leftMargin = Ui.dp(this, 6);
         tlp.topMargin = Ui.dp(this, 8);
@@ -200,12 +200,12 @@ public class MainActivity extends Activity {
                 "현재 v" + UpdateChecker.currentVersion(this) + " · 눌러서 확인", v -> checkForUpdates(true), out));
         updateSummary = out[0];
         infoCard.addView(Ui.divider(this));
-        infoCard.addView(makeClickableRow("Edge 패널 정보", null, v -> showInfoDialog(), out));
+        infoCard.addView(makeClickableRow("namuedge 정보", null, v -> showInfoDialog(), out));
         infoCard.addView(Ui.divider(this));
         infoCard.addView(makeClickableRow("문의하기", null, v -> showInquiryDialog(), out));
         addCard(content, infoCard);
 
-        TextView footer = Ui.text(this, "ZUI / One UI 9 스타일 독립 엣지 패널 · 루팅 불필요", 11.5f, Ui.TEXT_SUB, false);
+        TextView footer = Ui.text(this, "namuedge · ZUI / One UI 9 스타일 독립 엣지 패널 · 루팅 불필요", 11.5f, Ui.TEXT_SUB, false);
         footer.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         flp.topMargin = Ui.dp(this, 10);
@@ -618,8 +618,8 @@ public class MainActivity extends Activity {
 
     private void showInfoDialog() {
         AlertDialog d = dialogBuilder()
-                .setTitle("Edge 패널 정보")
-                .setMessage("Edge 패널 1.0.0\n\nOne UI 9 스타일의 독립 엣지 패널입니다.\nZUI / 일반 Android에서 루팅 없이 동작합니다.\n\n· 화면 가장자리 핸들\n· 앱 / Music / 도구 패널\n· 핸들 위치·크기·색상 설정\n· 길게 눌러 AI 셀렉트 실행")
+                .setTitle("namuedge 정보")
+                .setMessage("namuedge 1.0.0\n\nOne UI 9 스타일의 독립 엣지 패널입니다.\nZUI / 일반 Android에서 루팅 없이 동작합니다.\n\n· 화면 가장자리 핸들\n· 앱 / Music / 도구 패널\n· 핸들 위치·크기·색상 설정\n· 길게 눌러 AI 셀렉트 실행")
                 .setPositiveButton("확인", null)
                 .create();
         d.setOnShowListener(x -> tintDialogButtons(d));

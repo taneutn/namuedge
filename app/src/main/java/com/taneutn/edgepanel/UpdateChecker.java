@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class UpdateChecker {
 
-    public static final String GITHUB_REPO = "taneutn/edge-panel";
+    public static final String GITHUB_REPO = "taneutn/namuedge";
 
     public static class ReleaseInfo {
         public String tag = "";
