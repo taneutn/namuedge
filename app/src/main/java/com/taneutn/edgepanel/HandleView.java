@@ -199,7 +199,7 @@ public class HandleView extends View {
                     windowY = actual;
                     return true;
                 }
-                if (!moved && (adx > touchSlop || ady > touchSlop)) {
+                if (!moved && (adx > touchSlop * 1.5f || ady > touchSlop * 1.5f)) {
                     moved = true;
                     removeCallbacks(longPressRunnable);
                     if (inward > 0 && adx >= ady * 0.85f) {
