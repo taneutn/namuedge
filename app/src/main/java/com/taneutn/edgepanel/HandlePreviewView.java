@@ -14,11 +14,8 @@ public class HandlePreviewView extends View {
     private float widthDp = 8f;
     private int borderColor = Prefs.DEFAULT_BORDER_COLOR;
     private float borderWidthDp = 0f;
-
-    private static final int[] DOTS = {
-            0xFF4C9BFF, 0xFF8FD6A5, 0xFFD0380F, 0xFFFF8A66,
-            0xFFA9B5B6, 0xFFF2B84B, 0xFFFFFFFF, 0xFF4C9BFF
-    };
+    private float cornerRadiusDp = 4f;
+    private float sizeFactor = 1f;
 
     public HandlePreviewView(Context c) {
         super(c);
@@ -26,13 +23,15 @@ public class HandlePreviewView extends View {
     }
 
     public void setState(boolean rightSide, int handleColor, int transparency, float widthDp,
-                         int borderColor, float borderWidthDp) {
+                         int borderColor, float borderWidthDp, float cornerRadiusDp, float sizeFactor) {
         this.rightSide = rightSide;
         this.handleColor = handleColor;
         this.transparency = Math.max(0, Math.min(90, transparency));
-        this.widthDp = Math.max(4f, Math.min(16f, widthDp));
+        this.widthDp = Math.max(2f, Math.min(64f, widthDp));
         this.borderColor = borderColor | 0xFF000000;
         this.borderWidthDp = Math.max(0f, Math.min(6f, borderWidthDp));
+        this.cornerRadiusDp = Math.max(0f, Math.min(32f, cornerRadiusDp));
+        this.sizeFactor = Math.max(0.5f, Math.min(6f, sizeFactor));
         invalidate();
     }
 
@@ -42,8 +41,8 @@ public class HandlePreviewView extends View {
         float w = getWidth();
         float h = getHeight();
         Context c = getContext();
-        float cardW = Math.min(w * 0.42f, Ui.dp(c, 132));
-        float cardH = h * 0.86f;
+        float cardW = Math.min(w * 0.44f, Ui.dp(c, 132));
+        float cardH = h * 0.84f;
         float left = (w - cardW) / 2f;
         float top = (h - cardH) / 2f;
         RectF card = new RectF(left, top, left + cardW, top + cardH);
@@ -54,45 +53,30 @@ public class HandlePreviewView extends View {
         canvas.drawRoundRect(card, Ui.dp(c, 18), Ui.dp(c, 18), paint);
         paint.clearShadowLayer();
 
-        // colored pills column (One UI style preview)
-        float pillW = Math.min(cardW * 0.16f, Ui.dp(c, 18));
-        float pillH = pillW * 0.72f;
-        float gap = pillH * 0.48f;
-        float total = DOTS.length * pillH + (DOTS.length - 1) * gap;
-        float cx = rightSide ? card.right - cardW * 0.27f : card.left + cardW * 0.27f;
-        float y = card.centerY() - total / 2f;
-        for (int color : DOTS) {
-            paint.setColor(color);
-            RectF r = new RectF(cx - pillW / 2f, y, cx + pillW / 2f, y + pillH);
-            canvas.drawRoundRect(r, pillH / 2f, pillH / 2f, paint);
-            y += pillH + gap;
-        }
-
-        // outer edge handle (preview scaled width + transparency)
-        float barW = Ui.dp(c, Math.max(3f, widthDp * 0.75f));
-        barW = Math.min(barW, cardW * 0.16f);
-        float barH = Math.min(cardH * 0.34f, Ui.dp(c, 58));
+        // Simple solid single-color handle preview (no stripes / multicolor pattern)
+        float barW = Math.max(Ui.dp(c, 3), Math.min(Ui.dp(c, widthDp * 0.78f), cardW * 0.42f));
+        float baseH = cardH * 0.34f;
+        float barH = Math.max(Ui.dp(c, 10), Math.min(cardH * 0.94f, baseH * sizeFactor));
         float barLeft = rightSide ? card.right - Ui.dp(c, 2) : card.left - barW + Ui.dp(c, 2);
         barLeft = Math.max(2, Math.min(w - barW - 2, barLeft));
-        RectF bar = new RectF(barLeft, card.centerY() - barH / 2f, barLeft + barW, card.centerY() + barH / 2f);
+        float barTop = card.centerY() - barH / 2f;
+        RectF bar = new RectF(barLeft, barTop, barLeft + barW, barTop + barH);
+
+        float radius = Math.min(Ui.dp(c, cornerRadiusDp * 0.8f), Math.min(bar.width(), bar.height()) / 2f);
         int alpha = Math.round(255f * (100 - transparency) / 100f);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Ui.blend(handleColor, alpha));
-        canvas.drawRoundRect(bar, barW / 2f, barW / 2f, paint);
+        canvas.drawRoundRect(bar, radius, radius, paint);
+
         if (borderWidthDp > 0f) {
-            float bw = Math.min(Ui.dp(c, Math.max(1f, borderWidthDp * 0.75f)), bar.width() / 2f);
+            float bw = Math.min(Ui.dp(c, Math.max(1f, borderWidthDp * 0.8f)), Math.min(bar.width(), bar.height()) / 2f);
+            float innerR = Math.max(0f, radius - bw / 2f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(bw);
             paint.setColor(Ui.blend(borderColor, alpha));
             RectF strokeRect = new RectF(bar.left + bw / 2f, bar.top + bw / 2f, bar.right - bw / 2f, bar.bottom - bw / 2f);
-            canvas.drawRoundRect(strokeRect, barW / 2f, barW / 2f, paint);
+            canvas.drawRoundRect(strokeRect, innerR, innerR, paint);
             paint.setStyle(Paint.Style.FILL);
         }
-        paint.setColor(Ui.blend(0xFFFFFF, Math.round(alpha * 0.4f)));
-        float hiPad = Math.min(barW * 0.3f, Ui.dp(c, borderWidthDp * 0.75f));
-        float hiW = Math.max(1f, barW * 0.28f - hiPad * 0.4f);
-        float hiLeft = rightSide ? (bar.right - barW * 0.62f) : (bar.left + barW * 0.34f);
-        RectF hi = new RectF(hiLeft, bar.top + barH * 0.16f + hiPad, hiLeft + hiW, bar.bottom - barH * 0.16f - hiPad);
-        canvas.drawRoundRect(hi, hiW / 2f, hiW / 2f, paint);
     }
 }

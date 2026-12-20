@@ -73,6 +73,9 @@ public class PanelView extends FrameLayout {
     private final FrameLayout card;
     private final FrameLayout contentHost;
     private final LinearLayout dotsRow;
+    private final TextView settingsButton;
+    private int cardEdgeMargin;
+    private int cardVerticalMargin;
     private final List<Page> pages = new ArrayList<>();
     private int pageIndex;
     private String currentPageId;
@@ -108,25 +111,38 @@ public class PanelView extends FrameLayout {
         setClickable(true);
 
         int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
+        int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int cols = Prefs.getAppColumns(ctx);
-        int desired = Ui.dp(ctx, cols == 2 ? 360 : 300);
-        int minW = Ui.dp(ctx, 300);
-        panelWidthPx = Math.min(desired, Math.max(minW, (int) (screenW * 0.58f)));
+        float areaScale = (float) Math.sqrt(0.70f); // reduce panel area to about 70% (30% smaller)
+        int desired = Math.round(Ui.dp(ctx, (cols == 2 ? 360 : 300) * areaScale));
+        int minW = Math.round(Ui.dp(ctx, 300 * areaScale));
+        panelWidthPx = Math.min(desired, Math.max(minW, Math.round(screenW * 0.58f * areaScale)));
 
         safeArea = new FrameLayout(ctx);
         addView(safeArea, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         card = new FrameLayout(ctx);
         GradientDrawable cardBg = Ui.rounded(Ui.PANEL_CARD, 30f, ctx);
+        cardBg.setStroke(Ui.dp(ctx, 1), 0x33FFFFFF);
         card.setBackground(cardBg);
         card.setClipToOutline(true);
         card.setElevation(Ui.dp(ctx, 14));
         card.setClickable(true);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(panelWidthPx, LayoutParams.MATCH_PARENT);
-        int edge = Ui.dp(ctx, 8), vertical = Ui.dp(ctx, 18);
-        clp.setMargins(edge, vertical, edge, vertical);
+        cardEdgeMargin = Ui.dp(ctx, 8);
+        cardVerticalMargin = Ui.dp(ctx, 18) + Math.round(screenH * 0.0815f);
+        clp.setMargins(cardEdgeMargin, cardVerticalMargin, cardEdgeMargin, cardVerticalMargin);
         clp.gravity = Gravity.CENTER_VERTICAL | (rightSide ? Gravity.END : Gravity.START);
         safeArea.addView(card, clp);
+
+        settingsButton = Ui.text(ctx, "⚙", 21f, 0xFFFFFFFF, false);
+        settingsButton.setGravity(Gravity.CENTER);
+        settingsButton.setBackground(Ui.clickableCircle(0x992A3336, ctx));
+        settingsButton.setElevation(Ui.dp(ctx, 8));
+        settingsButton.setContentDescription("namuedge 설정 열기");
+        settingsButton.setOnClickListener(v -> cb.openMainSettings());
+        positionSettingsButton();
+        safeArea.addView(settingsButton, settingsButtonLayoutParams());
 
         LinearLayout cardContent = new LinearLayout(ctx);
         cardContent.setOrientation(LinearLayout.VERTICAL);
@@ -181,12 +197,33 @@ public class PanelView extends FrameLayout {
         showPage(0, 0);
     }
 
+    private FrameLayout.LayoutParams settingsButtonLayoutParams() {
+        int size = Ui.dp(ctx, 46);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+        int gap = Ui.dp(ctx, 8);
+        if (rightSide) {
+            lp.gravity = Gravity.END | Gravity.BOTTOM;
+            lp.rightMargin = cardEdgeMargin + panelWidthPx + gap;
+        } else {
+            lp.gravity = Gravity.START | Gravity.BOTTOM;
+            lp.leftMargin = cardEdgeMargin + panelWidthPx + gap;
+        }
+        lp.bottomMargin = cardVerticalMargin + Ui.dp(ctx, 8);
+        return lp;
+    }
+
+    private void positionSettingsButton() {
+        if (settingsButton == null) return;
+        settingsButton.setLayoutParams(settingsButtonLayoutParams());
+    }
+
     public void setRightSide(boolean right) {
         if (rightSide == right) return;
         rightSide = right;
         FrameLayout.LayoutParams clp = (FrameLayout.LayoutParams) card.getLayoutParams();
         clp.gravity = Gravity.CENTER_VERTICAL | (right ? Gravity.END : Gravity.START);
         card.setLayoutParams(clp);
+        positionSettingsButton();
     }
 
     public void refreshFromPrefs() {
@@ -301,10 +338,12 @@ public class PanelView extends FrameLayout {
     // ---------------------------------------------------------------------
 
     private void buildAppsPage() {
+        LinearLayout root = Ui.vertical(ctx);
         ScrollView sv = makeScroll();
         LinearLayout col = Ui.vertical(ctx);
         col.setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 6), Ui.dp(ctx, 16), Ui.dp(ctx, 10));
         sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        root.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
         List<AppRepository.AppEntry> apps = showAllApps ? AppRepository.load(ctx) : AppRepository.getFavorites(ctx);
         if (apps.isEmpty()) {
@@ -321,24 +360,30 @@ public class PanelView extends FrameLayout {
 
         LinearLayout bar = Ui.horizontal(ctx);
         bar.setGravity(Gravity.CENTER);
-        TextView edit = Ui.pillButton(ctx, "편집", Ui.CARD_2, Ui.TEXT);
-        edit.setOnClickListener(v -> enterEditMode());
-        TextView all = Ui.pillButton(ctx, showAllApps ? "즐겨찾기" : "전체 앱", Ui.CARD_2, Ui.TEXT);
-        all.setOnClickListener(v -> {
+        int actionSize = Ui.dp(ctx, 42);
+        PanelIconButton allBtn = new PanelIconButton(ctx);
+        allBtn.setMode(PanelIconButton.MODE_GRID);
+        allBtn.setActive(showAllApps);
+        allBtn.setContentDescription(showAllApps ? "즐겨찾기 보기" : "전체 앱 보기");
+        allBtn.setOnClickListener(v -> {
             showAllApps = !showAllApps;
             buildCurrentPage();
         });
-        bar.addView(edit);
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(ctx, 10), 1);
+        PanelIconButton editBtn = new PanelIconButton(ctx);
+        editBtn.setMode(PanelIconButton.MODE_EDIT);
+        editBtn.setContentDescription("앱 편집");
+        editBtn.setOnClickListener(v -> enterEditMode());
+        bar.addView(allBtn, new LinearLayout.LayoutParams(actionSize, actionSize));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(ctx, 18), 1);
         bar.addView(new View(ctx), gap);
-        bar.addView(all);
+        bar.addView(editBtn, new LinearLayout.LayoutParams(actionSize, actionSize));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         barLp.gravity = Gravity.CENTER_HORIZONTAL;
-        barLp.topMargin = Ui.dp(ctx, 10);
-        barLp.bottomMargin = Ui.dp(ctx, 4);
-        col.addView(bar, barLp);
+        barLp.topMargin = Ui.dp(ctx, 4);
+        barLp.bottomMargin = Ui.dp(ctx, 2);
+        root.addView(bar, barLp);
 
-        contentHost.addView(sv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        contentHost.addView(root, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     private void addDottedDivider(LinearLayout parent) {
@@ -935,10 +980,17 @@ public class PanelView extends FrameLayout {
         panelProgress = p;
         float dist = slideDistance();
         card.setTranslationX((right ? 1f : -1f) * (1f - p) * dist);
-        card.setAlpha(0.35f + 0.65f * p);
-        float scale = 0.965f + 0.035f * p;
+        card.setAlpha(0.30f + 0.70f * p);
+        float scale = 0.94f + 0.06f * p;
         card.setScaleX(scale);
         card.setScaleY(scale);
+        if (settingsButton != null) {
+            settingsButton.setAlpha(p);
+            float gs = 0.72f + 0.28f * p;
+            settingsButton.setScaleX(gs);
+            settingsButton.setScaleY(gs);
+            settingsButton.setVisibility(p > 0.01f ? View.VISIBLE : View.INVISIBLE);
+        }
         int scrimAlpha = Math.round(0x48 * p);
         setBackgroundColor(Color.argb(scrimAlpha, 0, 0, 0));
     }
@@ -948,8 +1000,8 @@ public class PanelView extends FrameLayout {
         cancelPanelAnimator();
         float from = Math.max(0f, Math.min(1f, fromProgress));
         panelAnimator = ValueAnimator.ofFloat(from, 1f);
-        panelAnimator.setDuration(Math.max(170L, Math.round(320L * (1f - from) + 110L)));
-        panelAnimator.setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+        panelAnimator.setDuration(Math.max(190L, Math.round(360L * (1f - from) + 130L)));
+        panelAnimator.setInterpolator(new PathInterpolator(0.16f, 1f, 0.3f, 1f));
         panelAnimator.addUpdateListener(a -> setOpenProgress((float) a.getAnimatedValue(), right));
         panelAnimator.start();
     }

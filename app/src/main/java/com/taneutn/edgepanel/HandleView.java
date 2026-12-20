@@ -9,6 +9,8 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 
 public class HandleView extends View {
 
@@ -28,6 +30,7 @@ public class HandleView extends View {
     private float widthDp = 8f;
     private int borderColor = Prefs.DEFAULT_BORDER_COLOR;
     private float borderWidthDp = 0f;
+    private float cornerRadiusDp = 4f;
     private Listener listener;
 
     private int windowY;
@@ -47,6 +50,9 @@ public class HandleView extends View {
                 longPressed = true;
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 listener.onHandleLongPress();
+                animate().cancel();
+                animate().scaleX(1.18f).scaleY(1.18f).setDuration(130)
+                        .setInterpolator(new DecelerateInterpolator()).start();
             }
         }
     };
@@ -62,17 +68,36 @@ public class HandleView extends View {
     public void setListener(Listener l) { listener = l; }
 
     public void setState(boolean rightSide, int color, int transparency, float widthDp,
-                         int borderColor, float borderWidthDp) {
+                         int borderColor, float borderWidthDp, float cornerRadiusDp) {
         this.rightSide = rightSide;
         this.handleColor = color;
         this.transparency = Math.max(0, Math.min(90, transparency));
-        this.widthDp = Math.max(4f, Math.min(16f, widthDp));
+        this.widthDp = Math.max(2f, Math.min(64f, widthDp));
         this.borderColor = borderColor | 0xFF000000;
         this.borderWidthDp = Math.max(0f, Math.min(6f, borderWidthDp));
+        this.cornerRadiusDp = Math.max(0f, Math.min(32f, cornerRadiusDp));
+        updatePivot();
         invalidate();
     }
 
     public void setWindowY(int y) { windowY = y; }
+
+    private void updatePivot() {
+        setPivotX(rightSide ? getWidth() : 0f);
+        setPivotY(getHeight() / 2f);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        updatePivot();
+    }
+
+    private void bounceBack() {
+        animate().cancel();
+        animate().scaleX(1f).scaleY(1f).setDuration(360)
+                .setInterpolator(new OvershootInterpolator(2.4f)).start();
+    }
 
     @Override
     protected void onDraw(Canvas canvas) {
@@ -85,26 +110,22 @@ public class HandleView extends View {
         float left = rightSide ? w - barW : 0f;
         float right = rightSide ? w : barW;
         RectF bar = new RectF(left, insetV, right, h - insetV);
+        float radius = Math.min(Ui.dp(c, cornerRadiusDp), Math.min(bar.width(), bar.height()) / 2f);
+
         int alpha = Math.round(255f * (100 - transparency) / 100f);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Ui.blend(handleColor, alpha));
-        canvas.drawRoundRect(bar, barW / 2f, barW / 2f, paint);
-        float bw = 0f;
+        canvas.drawRoundRect(bar, radius, radius, paint);
+
         if (borderWidthDp > 0f) {
-            bw = Math.min(Ui.dp(c, borderWidthDp), barW / 2f);
+            float bw = Math.min(Ui.dp(c, borderWidthDp), Math.min(bar.width(), bar.height()) / 2f);
+            float innerR = Math.max(0f, radius - bw / 2f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(bw);
             paint.setColor(Ui.blend(borderColor, alpha));
             RectF strokeRect = new RectF(bar.left + bw / 2f, bar.top + bw / 2f, bar.right - bw / 2f, bar.bottom - bw / 2f);
-            canvas.drawRoundRect(strokeRect, barW / 2f, barW / 2f, paint);
+            canvas.drawRoundRect(strokeRect, innerR, innerR, paint);
             paint.setStyle(Paint.Style.FILL);
-        }
-        paint.setColor(Ui.blend(0xFFFFFF, Math.round(alpha * 0.4f)));
-        float hiW = Math.max(1f, barW * 0.28f - bw * 0.3f);
-        float hiLeft = rightSide ? (right - barW * 0.62f) : (left + barW * 0.34f);
-        RectF hi = new RectF(hiLeft, insetV + Ui.dp(c, 10) + bw, hiLeft + hiW, h - insetV - Ui.dp(c, 10) - bw);
-        if (hi.bottom > hi.top) {
-            canvas.drawRoundRect(hi, hiW / 2f, hiW / 2f, paint);
         }
     }
 
@@ -125,6 +146,9 @@ public class HandleView extends View {
                 swipeProgress = 0f;
                 removeCallbacks(longPressRunnable);
                 postDelayed(longPressRunnable, 520);
+                animate().cancel();
+                animate().scaleX(1.12f).scaleY(1.10f).setDuration(130)
+                        .setInterpolator(new DecelerateInterpolator()).start();
                 return true;
 
             case MotionEvent.ACTION_MOVE: {
@@ -135,6 +159,9 @@ public class HandleView extends View {
                 float inward = rightSide ? -dx : dx;
                 if (swiping) {
                     swipeProgress = swipeProgressForInward(inward);
+                    float grow = 1.12f + 0.14f * swipeProgress;
+                    setScaleX(grow);
+                    setScaleY(1.10f + 0.06f * swipeProgress);
                     listener.onHandleSwipeProgress(swipeProgress);
                     return true;
                 }
@@ -166,10 +193,14 @@ public class HandleView extends View {
                 boolean cancelled = action == MotionEvent.ACTION_CANCEL;
                 if (swiping) {
                     swiping = false;
+                    bounceBack();
                     listener.onHandleSwipeEnd(swipeProgress, cancelled);
                 } else if (dragging) {
                     dragging = false;
+                    bounceBack();
                     listener.onHandleDragFinished();
+                } else {
+                    bounceBack();
                 }
                 // Tap alone does NOT open the panel: only slide from the edge opens it.
                 return true;
@@ -178,14 +209,15 @@ public class HandleView extends View {
         return super.onTouchEvent(ev);
     }
 
-    private float swipeProgressForInward(float inwardDpPx) {
+    private float swipeProgressForInward(float inwardPx) {
         float max = Ui.dp(getContext(), 200f);
-        return Math.max(0f, Math.min(1f, (inwardDpPx - touchSlop) / max));
+        return Math.max(0f, Math.min(1f, (inwardPx - touchSlop) / max));
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         removeCallbacks(longPressRunnable);
+        animate().cancel();
     }
 }

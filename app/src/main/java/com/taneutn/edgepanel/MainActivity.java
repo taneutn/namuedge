@@ -273,7 +273,8 @@ public class MainActivity extends Activity {
         if (previewView != null) {
             previewView.setState(Prefs.isRightSide(this), Prefs.getHandleColor(this),
                     Prefs.getHandleTransparency(this), Prefs.getHandleWidthDp(this),
-                    Prefs.getHandleBorderColor(this), Prefs.getHandleBorderWidthDp(this));
+                    Prefs.getHandleBorderColor(this), Prefs.getHandleBorderWidthDp(this),
+                    Prefs.getHandleCornerRadiusDp(this), Prefs.getHandleSize(this));
         }
     }
 
@@ -594,13 +595,17 @@ public class MainActivity extends Activity {
         plp.topMargin = Ui.dp(this, 2);
         box.addView(posBar, plp);
 
-        // Length
-        box.addView(Ui.text(this, "핸들 길이", 13f, Ui.TEXT_SUB, true));
-        SeekBar sizeBar = accentSeekBar(100, Math.round((Prefs.getHandleSize(this) - 0.75f) / 0.75f * 100f));
+        // Length (extended up to 4x the previous maximum: 32dp ~ 384dp)
+        box.addView(valueHeader("핸들 세로 길이",
+                Ui.text(this, Math.round(64f * Prefs.getHandleSize(this)) + " dp", 13f, Ui.ACCENT, true)));
+        final TextView lengthValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar sizeBar = accentSeekBar(550, Math.round((Prefs.getHandleSize(this) - 0.5f) * 100f));
         sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) {
-                    Prefs.setHandleSize(MainActivity.this, 0.75f + progress * 0.0075f);
+                    float factor = 0.5f + progress / 100f;
+                    Prefs.setHandleSize(MainActivity.this, factor);
+                    lengthValue.setText(Math.round(64f * factor) + " dp");
                     refreshPreview();
                 }
             }
@@ -611,14 +616,14 @@ public class MainActivity extends Activity {
         slp.topMargin = Ui.dp(this, 2);
         box.addView(sizeBar, slp);
 
-        // Thickness
-        box.addView(valueHeader("핸들 두께", Ui.text(this, String.format(java.util.Locale.US, "%.0f dp", Prefs.getHandleWidthDp(this)), 13f, Ui.ACCENT, true)));
+        // Thickness (extended up to 4x the previous maximum: 2dp ~ 64dp)
+        box.addView(valueHeader("핸들 가로 두께", Ui.text(this, String.format(java.util.Locale.US, "%.1f dp", Prefs.getHandleWidthDp(this)), 13f, Ui.ACCENT, true)));
         final TextView widthValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
-        SeekBar widthBar = accentSeekBar(120, Math.round((Prefs.getHandleWidthDp(this) - 4f) * 10f));
+        SeekBar widthBar = accentSeekBar(620, Math.round((Prefs.getHandleWidthDp(this) - 2f) * 10f));
         widthBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) {
-                    float dp = 4f + progress / 10f;
+                    float dp = 2f + progress / 10f;
                     Prefs.setHandleWidthDp(MainActivity.this, dp);
                     widthValue.setText(String.format(java.util.Locale.US, "%.1f dp", dp));
                     refreshPreview();
@@ -629,8 +634,29 @@ public class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         wlp.topMargin = Ui.dp(this, 2);
-        wlp.bottomMargin = Ui.dp(this, 8);
         box.addView(widthBar, wlp);
+
+        // Corner radius
+        box.addView(valueHeader("핸들 모서리 둥글기",
+                Ui.text(this, String.format(java.util.Locale.US, "%.1f dp", Prefs.getHandleCornerRadiusDp(this)), 13f, Ui.ACCENT, true)));
+        final TextView cornerValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar cornerBar = accentSeekBar(320, Math.round(Prefs.getHandleCornerRadiusDp(this) * 10f));
+        cornerBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    float dp = progress / 10f;
+                    Prefs.setHandleCornerRadiusDp(MainActivity.this, dp);
+                    cornerValue.setText(String.format(java.util.Locale.US, "%.1f dp", dp));
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams crlp2 = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        crlp2.topMargin = Ui.dp(this, 2);
+        crlp2.bottomMargin = Ui.dp(this, 8);
+        box.addView(cornerBar, crlp2);
 
         // Border color
         LinearLayout borderColorRow = Ui.horizontal(this);

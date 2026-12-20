@@ -18,7 +18,8 @@ public final class Ui {
     public static final int BG = 0xFF101415;
     public static final int CARD = 0xFF1F2628;
     public static final int CARD_2 = 0xFF2A3336;
-    public static final int PANEL_CARD = 0xF2383C3F;
+    // Namu Panel blurred dark reference (#383C3F) mixed with 10% white -> #4C5053, glassy alpha
+    public static final int PANEL_CARD = 0xD94C5053;
     public static final int ACCENT = 0xFF4C9BFF;
     public static final int ACCENT_BLUE = 0xFF4C9BFF;
     public static final int OK = 0xFF8FD6A5;

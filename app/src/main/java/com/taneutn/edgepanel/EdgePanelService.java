@@ -41,6 +41,7 @@ public class EdgePanelService extends Service {
     private HandleView handleView;
     private WindowManager.LayoutParams handleParams;
     private int handleHeightPx;
+    private int handleWidthPx;
     private boolean handleRight;
 
     private PanelView panelView;
@@ -190,12 +191,14 @@ public class EdgePanelService extends Service {
         float widthDp = Prefs.getHandleWidthDp(this);
         int borderColor = Prefs.getHandleBorderColor(this);
         float borderWidthDp = Prefs.getHandleBorderWidthDp(this);
-        int handleW = Ui.dp(this, 36);
+        float cornerRadiusDp = Prefs.getHandleCornerRadiusDp(this);
+        int handleW = Math.max(Ui.dp(this, 36), Ui.dp(this, widthDp) + Ui.dp(this, 18));
         int baseH = Ui.dp(this, 64);
-        int handleH = Math.max(Ui.dp(this, 40), Math.round(baseH * Prefs.getHandleSize(this)));
+        int handleH = Math.max(Ui.dp(this, 32), Math.round(baseH * Prefs.getHandleSize(this)));
 
-        if (handleView != null && handleParams != null && handleHeightPx == handleH && handleRight == right) {
-            handleView.setState(right, color, transparency, widthDp, borderColor, borderWidthDp);
+        if (handleView != null && handleParams != null && handleHeightPx == handleH
+                && handleRight == right && handleWidthPx == handleW) {
+            handleView.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, cornerRadiusDp);
             handleParams.x = right ? screenW - handleW : 0;
             int minY = Ui.dp(this, 28);
             int maxY = Math.max(minY, screenH - handleH - Ui.dp(this, 28));
@@ -210,7 +213,7 @@ public class EdgePanelService extends Service {
 
         removeHandle();
         HandleView hv = new HandleView(this);
-        hv.setState(right, color, transparency, widthDp, borderColor, borderWidthDp);
+        hv.setState(right, color, transparency, widthDp, borderColor, borderWidthDp, cornerRadiusDp);
         hv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyGesturePriority(v));
         hv.setListener(new HandleView.Listener() {
             @Override public void onHandleSwipeStart() { showPanel(); }
@@ -272,6 +275,7 @@ public class EdgePanelService extends Service {
         handleView = hv;
         handleParams = lp;
         handleHeightPx = handleH;
+        handleWidthPx = handleW;
         handleRight = right;
         applyGesturePriority(hv);
     }
@@ -296,6 +300,7 @@ public class EdgePanelService extends Service {
         handleView = null;
         handleParams = null;
         handleHeightPx = 0;
+        handleWidthPx = 0;
     }
 
     private void showPanel() {
@@ -341,6 +346,11 @@ public class EdgePanelService extends Service {
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = 0;
         lp.y = 0;
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                lp.setBlurBehindRadius(Math.max(1, Ui.dp(this, 18)));
+            } catch (Exception ignored) {}
+        }
         try {
             wm.addView(pv, lp);
         } catch (Exception e) {
