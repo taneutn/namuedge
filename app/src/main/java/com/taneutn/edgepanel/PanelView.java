@@ -523,7 +523,7 @@ public class PanelView extends FrameLayout {
         } else {
             TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 18f, Color.WHITE, true);
             fb.setGravity(Gravity.CENTER);
-            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 12f, ctx));
+            fb.setBackground(Ui.rounded(Ui.ACCENT, 12f, ctx));
             row.addView(fb, new LinearLayout.LayoutParams(listIcon, listIcon));
         }
 
@@ -556,7 +556,7 @@ public class PanelView extends FrameLayout {
             TextView fallback = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1),
                     21f, Color.WHITE, true);
             fallback.setGravity(Gravity.CENTER);
-            fallback.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 15f, ctx));
+            fallback.setBackground(Ui.rounded(Ui.ACCENT, 15f, ctx));
             iconBox.addView(fallback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
         item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
@@ -912,7 +912,7 @@ public class PanelView extends FrameLayout {
         } else {
             TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 16f, Color.WHITE, true);
             fb.setGravity(Gravity.CENTER);
-            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 10f, ctx));
+            fb.setBackground(Ui.rounded(Ui.ACCENT, 10f, ctx));
             row.addView(fb, new LinearLayout.LayoutParams(Ui.dp(ctx, 36), Ui.dp(ctx, 36)));
         }
 
@@ -953,7 +953,7 @@ public class PanelView extends FrameLayout {
         } else {
             TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 18f, Color.WHITE, true);
             fb.setGravity(Gravity.CENTER);
-            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 12f, ctx));
+            fb.setBackground(Ui.rounded(Ui.ACCENT, 12f, ctx));
             iconBox.addView(fb, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
         cell.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));

@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
         }
         Window win = getWindow();
         win.setStatusBarColor(Color.TRANSPARENT);
-        win.setNavigationBarColor(Color.BLACK);
+        win.setNavigationBarColor(Ui.BG);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
@@ -73,8 +73,8 @@ public class MainActivity extends Activity {
         root.addView(scroll, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         LinearLayout content = Ui.vertical(this);
-        int padH = Ui.dp(this, 18);
-        content.setPadding(padH, Ui.dp(this, 14), padH, Ui.dp(this, 36));
+        int padH = Ui.dp(this, 20);
+        content.setPadding(padH, Ui.dp(this, 20), padH, Ui.dp(this, 36));
         scroll.addView(content, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -89,24 +89,30 @@ public class MainActivity extends Activity {
                 r = insets.getSystemWindowInsetRight();
                 b = insets.getSystemWindowInsetBottom();
             }
-            content.setPadding(padH + l, Ui.dp(this, 14) + t, padH + r, Ui.dp(this, 36) + b);
+            content.setPadding(padH + l, Ui.dp(this, 20) + t, padH + r, Ui.dp(this, 36) + b);
             return insets;
         });
 
         // Header
-        TextView title = Ui.text(this, "namuedge", 30f, Ui.TEXT, true);
+        TextView title = Ui.text(this, "namuedge", 34f, Ui.TEXT, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        tlp.leftMargin = Ui.dp(this, 6);
-        tlp.topMargin = Ui.dp(this, 8);
-        tlp.bottomMargin = Ui.dp(this, 20);
+        tlp.leftMargin = Ui.dp(this, 8);
+        tlp.topMargin = Ui.dp(this, 24);
+        tlp.bottomMargin = Ui.dp(this, 8);
         content.addView(title, tlp);
+
+        TextView subtitle = Ui.text(this, "One UI 9 스타일 독립 엣지 패널", 14f, Ui.TEXT_SUB, false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        slp.leftMargin = Ui.dp(this, 8);
+        slp.bottomMargin = Ui.dp(this, 28);
+        content.addView(subtitle, slp);
 
         // Master switch card
         LinearLayout masterCard = Ui.vertical(this);
         masterCard.setBackground(Ui.rounded(Ui.CARD, 26f, this));
-        masterCard.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
+        masterCard.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 20), Ui.dp(this, 12));
         LinearLayout masterRow = Ui.horizontal(this);
-        TextView masterTitle = Ui.text(this, "사용 중", 17f, Ui.ACCENT, true);
+        TextView masterTitle = Ui.text(this, "사용 여부", 17f, Ui.TEXT, true);
         masterRow.addView(masterTitle, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         masterSwitch = Ui.makeSwitch(this);
         masterRow.addView(masterSwitch);
@@ -132,7 +138,7 @@ public class MainActivity extends Activity {
         // Settings card
         LinearLayout settingsCard = Ui.vertical(this);
         settingsCard.setBackground(Ui.rounded(Ui.CARD, 26f, this));
-        settingsCard.setPadding(Ui.dp(this, 20), Ui.dp(this, 4), Ui.dp(this, 20), Ui.dp(this, 4));
+        settingsCard.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), Ui.dp(this, 8));
 
         TextView[] out = new TextView[1];
         LinearLayout rowPanels = makeClickableRow("패널 페이지 관리", Prefs.getPanelSummary(this), v -> showPanelsDialog(), out);
@@ -218,7 +224,7 @@ public class MainActivity extends Activity {
         // Info card
         LinearLayout infoCard = Ui.vertical(this);
         infoCard.setBackground(Ui.rounded(Ui.CARD, 26f, this));
-        infoCard.setPadding(Ui.dp(this, 20), Ui.dp(this, 4), Ui.dp(this, 20), Ui.dp(this, 4));
+        infoCard.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), Ui.dp(this, 8));
         infoCard.addView(makeClickableRow("업데이트 확인",
                 "현재 v" + UpdateChecker.currentVersion(this) + " · 눌러서 확인", v -> checkForUpdates(true), out));
         updateSummary = out[0];
@@ -360,13 +366,13 @@ public class MainActivity extends Activity {
 
     private void addCard(LinearLayout parent, View card) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = Ui.dp(this, 14);
+        lp.bottomMargin = Ui.dp(this, 16);
         parent.addView(card, lp);
     }
 
     private LinearLayout makeClickableRow(String title, String summary, View.OnClickListener listener, TextView[] summaryOut) {
         LinearLayout row = Ui.vertical(this);
-        row.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        row.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
         row.setBackground(Ui.clickable(0x00000000, 16f, this));
         row.setClickable(true);
         TextView t = Ui.text(this, title, 16f, Ui.TEXT, true);
@@ -390,7 +396,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout makeSwitchRow(String title, String description, Switch sw) {
         LinearLayout row = Ui.horizontal(this);
-        row.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        row.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
         LinearLayout left = Ui.vertical(this);
         TextView t = Ui.text(this, title, 16f, Ui.TEXT, true);
         left.addView(t, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
