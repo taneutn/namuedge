@@ -10,7 +10,17 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.app.ProgressDialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -962,6 +972,82 @@ public class MainActivity extends Activity {
         d.show();
     }
 
+    private void downloadAndInstallUpdate(UpdateChecker.ReleaseInfo info) {
+        if (info == null || info.apkUrl == null || info.apkUrl.isEmpty()) {
+            UpdateChecker.openDownload(this, info);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            try {
+                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                startActivity(s);
+            } catch (Exception ignored) {}
+            Toast.makeText(this, "앱 설치 권한을 허용한 뒤 다시 업데이트를 눌러 주세요.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        ProgressDialog pd = new ProgressDialog(this);
+        pd.setTitle("업데이트 다운로드");
+        pd.setMessage("APK를 내려받는 중...");
+        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        pd.setMax(100);
+        pd.setCancelable(false);
+        pd.show();
+        final String url = info.apkUrl;
+        new Thread(() -> {
+            File dir = ApkFileProvider.updateDir(MainActivity.this);
+            File file = new File(dir, "namuedge-update.apk");
+            if (file.exists()) file.delete();
+            HttpURLConnection conn = null;
+            try {
+                URL u = new URL(url);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(60000);
+                conn.setRequestProperty("User-Agent", "EdgePanel-App");
+                int total = conn.getContentLength();
+                if (total > 0) runOnUiThread(() -> pd.setMax(total));
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream fos = new FileOutputStream(file)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    int downloaded = 0;
+                    while ((n = in.read(buf)) != -1) {
+                        fos.write(buf, 0, n);
+                        downloaded += n;
+                        final int d = downloaded;
+                        runOnUiThread(() -> pd.setProgress(d));
+                    }
+                }
+                final File f = file;
+                runOnUiThread(() -> {
+                    pd.dismiss();
+                    installDownloadedApk(f);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    pd.dismiss();
+                    Toast.makeText(MainActivity.this, "다운로드 실패: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    UpdateChecker.openDownload(MainActivity.this, info);
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "edgepanel-update-download").start();
+    }
+
+    private void installDownloadedApk(File file) {
+        try {
+            Uri uri = ApkFileProvider.uriForFile(this, file);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "설치 화면을 열 수 없습니다.", Toast.LENGTH_LONG).show();
+            UpdateChecker.openDownload(this, null);
+        }
+    }
+
     private void checkForUpdates(boolean manual) {
         String current = UpdateChecker.currentVersion(this);
         if (updateSummary != null) {
@@ -1007,8 +1093,7 @@ public class MainActivity extends Activity {
                         .setMessage(msg)
                         .setNegativeButton("나중에", null)
                         .setPositiveButton("업데이트", (dialog, which) -> {
-                            UpdateChecker.openDownload(MainActivity.this, info);
-                            Toast.makeText(MainActivity.this, "브라우저에서 APK를 내려받아 설치하세요.", Toast.LENGTH_LONG).show();
+                            downloadAndInstallUpdate(info);
                         })
                         .create();
                 d.setOnShowListener(x -> tintDialogButtons(d));
