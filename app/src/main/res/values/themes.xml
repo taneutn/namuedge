@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#09090B</item>
-        <item name="android:colorAccent">#5C9BFF</item>
+        <item name="android:windowBackground">#101415</item>
+        <item name="android:colorAccent">#D0380F</item>
         <item name="android:statusBarColor">#00000000</item>
-        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:navigationBarColor">#101415</item>
         <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="NamuDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#1F2628</item>
+        <item name="android:colorAccent">#D0380F</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#A9B5B6</item>
     </style>
 </resources>

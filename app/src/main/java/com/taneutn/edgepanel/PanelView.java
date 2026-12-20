@@ -1,5 +1,7 @@
 package com.taneutn.edgepanel;
 
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -20,6 +22,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.animation.PathInterpolator;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -61,7 +64,10 @@ public class PanelView extends FrameLayout {
     private final Callback cb;
     private boolean rightSide;
     private final int panelWidthPx;
-    private final int gridColumns;
+
+    private int gridColumns() {
+        return Prefs.getAppColumns(ctx);
+    }
 
     private final FrameLayout safeArea;
     private final FrameLayout card;
@@ -90,26 +96,28 @@ public class PanelView extends FrameLayout {
     private boolean interceptingSwipe;
     private boolean downInsideCard;
     private boolean touchDownOutside;
+    private ValueAnimator panelAnimator;
+    private float panelProgress = 0f;
 
     public PanelView(Context context, boolean rightSide, Callback callback) {
         super(context);
         this.ctx = context;
         this.cb = callback;
         this.rightSide = rightSide;
-        setBackgroundColor(0x38000000);
+        setBackgroundColor(Color.argb(0, 0, 0, 0));
         setClickable(true);
 
         int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
-        int desired = Ui.dp(ctx, 392);
+        int cols = Prefs.getAppColumns(ctx);
+        int desired = Ui.dp(ctx, cols == 2 ? 360 : 300);
         int minW = Ui.dp(ctx, 300);
         panelWidthPx = Math.min(desired, Math.max(minW, (int) (screenW * 0.58f)));
-        gridColumns = panelWidthPx >= Ui.dp(ctx, 350) ? 4 : 3;
 
         safeArea = new FrameLayout(ctx);
         addView(safeArea, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         card = new FrameLayout(ctx);
-        GradientDrawable cardBg = Ui.rounded(0xF21C1C1F, 30f, ctx);
+        GradientDrawable cardBg = Ui.rounded(Ui.PANEL_CARD, 30f, ctx);
         card.setBackground(cardBg);
         card.setClipToOutline(true);
         card.setElevation(Ui.dp(ctx, 14));
@@ -313,9 +321,9 @@ public class PanelView extends FrameLayout {
 
         LinearLayout bar = Ui.horizontal(ctx);
         bar.setGravity(Gravity.CENTER);
-        TextView edit = Ui.pillButton(ctx, "편집", 0xFF2A2A2F, 0xFFEDEDF0);
+        TextView edit = Ui.pillButton(ctx, "편집", Ui.CARD_2, Ui.TEXT);
         edit.setOnClickListener(v -> enterEditMode());
-        TextView all = Ui.pillButton(ctx, showAllApps ? "즐겨찾기" : "전체 앱", 0xFF2A2A2F, 0xFFEDEDF0);
+        TextView all = Ui.pillButton(ctx, showAllApps ? "즐겨찾기" : "전체 앱", Ui.CARD_2, Ui.TEXT);
         all.setOnClickListener(v -> {
             showAllApps = !showAllApps;
             buildCurrentPage();
@@ -333,13 +341,29 @@ public class PanelView extends FrameLayout {
         contentHost.addView(sv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
+    private void addDottedDivider(LinearLayout parent) {
+        DottedLineView line = new DottedLineView(ctx);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 14));
+        lp.leftMargin = Ui.dp(ctx, 6);
+        lp.rightMargin = Ui.dp(ctx, 6);
+        lp.bottomMargin = Ui.dp(ctx, 8);
+        parent.addView(line, lp);
+    }
+
     private void addAppGrid(LinearLayout parent, List<AppRepository.AppEntry> apps) {
-        int cols = gridColumns;
+        int cols = gridColumns();
+        if (cols == 1) {
+            for (int i = 0; i < apps.size(); i++) {
+                parent.addView(makeAppListRow(apps.get(i)), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                if (!showAllApps && apps.size() > 2 && i == 1) addDottedDivider(parent);
+            }
+            return;
+        }
         for (int i = 0; i < apps.size(); i += cols) {
             LinearLayout row = Ui.horizontal(ctx);
             row.setGravity(Gravity.TOP);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = Ui.dp(ctx, 16);
+            rlp.bottomMargin = Ui.dp(ctx, 12);
             parent.addView(row, rlp);
             for (int j = 0; j < cols; j++) {
                 if (i + j < apps.size()) {
@@ -348,7 +372,37 @@ public class PanelView extends FrameLayout {
                     row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
                 }
             }
+            if (!showAllApps && apps.size() > 2 && i + cols == 2) addDottedDivider(parent);
         }
+    }
+
+    private View makeAppListRow(AppRepository.AppEntry entry) {
+        LinearLayout row = Ui.horizontal(ctx);
+        row.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 9), Ui.dp(ctx, 10), Ui.dp(ctx, 9));
+        row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
+        row.setClickable(true);
+
+        if (entry.icon != null) {
+            ImageView icon = new ImageView(ctx);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setImageDrawable(entry.icon);
+            row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(ctx, 44), Ui.dp(ctx, 44)));
+        } else {
+            TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 20f, Color.WHITE, true);
+            fb.setGravity(Gravity.CENTER);
+            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 13f, ctx));
+            row.addView(fb, new LinearLayout.LayoutParams(Ui.dp(ctx, 44), Ui.dp(ctx, 44)));
+        }
+
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 15f, Ui.TEXT, false);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        llp.leftMargin = Ui.dp(ctx, 12);
+        row.addView(label, llp);
+
+        row.setOnClickListener(v -> cb.launchApp(entry));
+        return row;
     }
 
     private View makeAppItem(AppRepository.AppEntry entry) {
@@ -368,13 +422,13 @@ public class PanelView extends FrameLayout {
             TextView fallback = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1),
                     22f, Color.WHITE, true);
             fallback.setGravity(Gravity.CENTER);
-            fallback.setBackground(Ui.rounded(0xFF4C6FFF, 17f, ctx));
+            fallback.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 17f, ctx));
             iconBox.addView(fallback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
-        int iconSize = Ui.dp(ctx, gridColumns >= 4 ? 54 : 50);
+        int iconSize = Ui.dp(ctx, 50);
         item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
 
-        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, gridColumns >= 4 ? 11.5f : 12f, Ui.TEXT, false);
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 12f, Ui.TEXT, false);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -430,7 +484,7 @@ public class PanelView extends FrameLayout {
 
         ColorStateList cbTint = new ColorStateList(
                 new int[][]{ {android.R.attr.state_checked}, {-android.R.attr.state_checked} },
-                new int[]{ Ui.ACCENT, 0xFF7C7C86 });
+                new int[]{ Ui.ACCENT, Ui.TEXT_SUB });
 
         for (AppRepository.AppEntry e : AppRepository.load(ctx)) {
             LinearLayout row = Ui.horizontal(ctx);
@@ -524,7 +578,7 @@ public class PanelView extends FrameLayout {
         musicPageHasController = mc != null;
         if (mc == null) {
             FrameLayout art = new FrameLayout(ctx);
-            art.setBackground(Ui.rounded(0xFF2C3038, 22f, ctx));
+            art.setBackground(Ui.rounded(0xFF2C373A, 22f, ctx));
             TextView note = Ui.text(ctx, "♪", 76f, 0x88FFFFFF, false);
             note.setGravity(Gravity.CENTER);
             art.addView(note, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -565,7 +619,7 @@ public class PanelView extends FrameLayout {
         lastMusicKey = (titleStr == null ? "" : titleStr) + "|" + (artistStr == null ? "" : artistStr);
 
         FrameLayout art = new FrameLayout(ctx);
-        art.setBackground(Ui.rounded(0xFF2C3038, 22f, ctx));
+        art.setBackground(Ui.rounded(0xFF2C373A, 22f, ctx));
         art.setClipToOutline(true);
         int artSize = Ui.dp(ctx, 214);
         if (artBmp != null) {
@@ -619,7 +673,7 @@ public class PanelView extends FrameLayout {
         ProgressBar progress = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
         progress.setProgressTintList(ColorStateList.valueOf(Ui.ACCENT));
-        progress.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF3A3A42));
+        progress.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.TRACK_OFF));
         progress.setPadding(0, 0, 0, 0);
         progress.setMinimumHeight(Ui.dp(ctx, 4));
         musicProgress = progress;
@@ -641,7 +695,7 @@ public class PanelView extends FrameLayout {
         String source = AppRepository.appLabel(ctx, pkg);
         TextView pill = Ui.text(ctx, source, 13f, Ui.TEXT, true);
         pill.setGravity(Gravity.CENTER);
-        pill.setBackground(Ui.rounded(0xFF2C2C32, 22f, ctx));
+        pill.setBackground(Ui.rounded(Ui.CARD_2, 22f, ctx));
         pill.setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 11), Ui.dp(ctx, 20), Ui.dp(ctx, 11));
         LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         splp.topMargin = Ui.dp(ctx, 26);
@@ -761,14 +815,14 @@ public class PanelView extends FrameLayout {
 
     private List<ToolItem> buildToolItems() {
         List<ToolItem> items = new ArrayList<>();
-        items.add(new ToolItem("설정", "⚙", 0xFF4F8EF7, new Intent(Settings.ACTION_SETTINGS)));
-        items.add(new ToolItem("Wi-Fi", "W", 0xFF23B5A5, new Intent(Settings.ACTION_WIFI_SETTINGS)));
-        items.add(new ToolItem("블루투스", "B", 0xFF3F7BF6, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+        items.add(new ToolItem("설정", "⚙", 0xFF4C9BFF, new Intent(Settings.ACTION_SETTINGS)));
+        items.add(new ToolItem("Wi-Fi", "W", 0xFF3AA6A0, new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        items.add(new ToolItem("블루투스", "B", 0xFF0B72F0, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         items.add(new ToolItem("소리", "♪", 0xFF8B7CF6, new Intent(Settings.ACTION_SOUND_SETTINGS)));
-        items.add(new ToolItem("디스플레이", "☀", 0xFFF1A33C, new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
-        items.add(new ToolItem("배터리", "⚡", 0xFF42B96B, new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
-        items.add(new ToolItem("앱", "▦", 0xFFE86C96, new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
-        items.add(new ToolItem("홈", "⌂", 0xFFEF7B5C, new Intent(Settings.ACTION_HOME_SETTINGS)));
+        items.add(new ToolItem("디스플레이", "☀", 0xFFD9902F, new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        items.add(new ToolItem("배터리", "⚡", 0xFF5FA88F, new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
+        items.add(new ToolItem("앱", "▦", 0xFFC8453F, new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
+        items.add(new ToolItem("홈", "⌂", 0xFFD0380F, new Intent(Settings.ACTION_HOME_SETTINGS)));
         return items;
     }
 
@@ -785,22 +839,52 @@ public class PanelView extends FrameLayout {
         col.addView(heading, hlp);
 
         List<ToolItem> items = buildToolItems();
-        int cols = gridColumns;
-        for (int i = 0; i < items.size(); i += cols) {
-            LinearLayout row = Ui.horizontal(ctx);
-            row.setGravity(Gravity.TOP);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = Ui.dp(ctx, 16);
-            col.addView(row, rlp);
-            for (int j = 0; j < cols; j++) {
-                if (i + j < items.size()) {
-                    row.addView(makeToolItem(items.get(i + j)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-                } else {
-                    row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+        int cols = gridColumns();
+        if (cols == 1) {
+            for (ToolItem item : items) {
+                col.addView(makeToolListRow(item), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            }
+        } else {
+            for (int i = 0; i < items.size(); i += cols) {
+                LinearLayout row = Ui.horizontal(ctx);
+                row.setGravity(Gravity.TOP);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                rlp.bottomMargin = Ui.dp(ctx, 16);
+                col.addView(row, rlp);
+                for (int j = 0; j < cols; j++) {
+                    if (i + j < items.size()) {
+                        row.addView(makeToolItem(items.get(i + j)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                    } else {
+                        row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                    }
                 }
             }
         }
         contentHost.addView(sv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    private View makeToolListRow(ToolItem item) {
+        LinearLayout row = Ui.horizontal(ctx);
+        row.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 9), Ui.dp(ctx, 10), Ui.dp(ctx, 9));
+        row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
+        row.setClickable(true);
+
+        TextView circle = Ui.text(ctx, item.glyph, 20f, Color.WHITE, true);
+        circle.setGravity(Gravity.CENTER);
+        circle.setBackground(Ui.circle(item.color, ctx));
+        row.addView(circle, new LinearLayout.LayoutParams(Ui.dp(ctx, 42), Ui.dp(ctx, 42)));
+
+        TextView label = Ui.text(ctx, item.label, 15f, Ui.TEXT, false);
+        label.setSingleLine(true);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        llp.leftMargin = Ui.dp(ctx, 12);
+        row.addView(label, llp);
+
+        row.setOnClickListener(v -> {
+            Intent i = new Intent(item.intent);
+            cb.openIntent(i);
+        });
+        return row;
     }
 
     private View makeToolItem(ToolItem item) {
@@ -813,7 +897,7 @@ public class PanelView extends FrameLayout {
         TextView circle = Ui.text(ctx, item.glyph, 23f, Color.WHITE, true);
         circle.setGravity(Gravity.CENTER);
         circle.setBackground(Ui.circle(item.color, ctx));
-        int size = Ui.dp(ctx, gridColumns >= 4 ? 54 : 50);
+        int size = Ui.dp(ctx, 52);
         cell.addView(circle, new LinearLayout.LayoutParams(size, size));
 
         TextView label = Ui.text(ctx, item.label, 11.5f, Ui.TEXT, false);
@@ -835,15 +919,58 @@ public class PanelView extends FrameLayout {
     // Animation and touch
     // ---------------------------------------------------------------------
 
-    public void animateIn(boolean right) {
-        card.setAlpha(0f);
-        card.setTranslationX(right ? Ui.dp(ctx, 52) : -Ui.dp(ctx, 52));
-        card.animate().alpha(1f).translationX(0f).setDuration(190).start();
+    private float slideDistance() {
+        return panelWidthPx + Ui.dp(ctx, 28);
+    }
+
+    private void cancelPanelAnimator() {
+        if (panelAnimator != null) {
+            panelAnimator.cancel();
+            panelAnimator = null;
+        }
+    }
+
+    public void setOpenProgress(float progress, boolean right) {
+        float p = Math.max(0f, Math.min(1f, progress));
+        panelProgress = p;
+        float dist = slideDistance();
+        card.setTranslationX((right ? 1f : -1f) * (1f - p) * dist);
+        card.setAlpha(0.35f + 0.65f * p);
+        float scale = 0.965f + 0.035f * p;
+        card.setScaleX(scale);
+        card.setScaleY(scale);
+        int scrimAlpha = Math.round(0x48 * p);
+        setBackgroundColor(Color.argb(scrimAlpha, 0, 0, 0));
+    }
+
+    // One UI-style emphasized decelerate open animation
+    public void animateOpen(boolean right, float fromProgress) {
+        cancelPanelAnimator();
+        float from = Math.max(0f, Math.min(1f, fromProgress));
+        panelAnimator = ValueAnimator.ofFloat(from, 1f);
+        panelAnimator.setDuration(Math.max(170L, Math.round(320L * (1f - from) + 110L)));
+        panelAnimator.setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+        panelAnimator.addUpdateListener(a -> setOpenProgress((float) a.getAnimatedValue(), right));
+        panelAnimator.start();
     }
 
     public void animateOut(boolean right, Runnable end) {
-        card.animate().alpha(0f).translationX(right ? Ui.dp(ctx, 52) : -Ui.dp(ctx, 52))
-                .setDuration(150).withEndAction(end).start();
+        cancelPanelAnimator();
+        float from = Math.max(0.02f, panelProgress);
+        panelAnimator = ValueAnimator.ofFloat(from, 0f);
+        panelAnimator.setDuration(Math.max(150L, Math.round(240L * Math.max(0.5f, from))));
+        panelAnimator.setInterpolator(new PathInterpolator(0.4f, 0f, 1f, 1f));
+        panelAnimator.addUpdateListener(a -> setOpenProgress((float) a.getAnimatedValue(), right));
+        panelAnimator.addListener(new AnimatorListenerAdapter() {
+            private boolean ended = false;
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (!ended) {
+                    ended = true;
+                    if (end != null) end.run();
+                }
+            }
+        });
+        panelAnimator.start();
     }
 
     @Override
@@ -902,6 +1029,7 @@ public class PanelView extends FrameLayout {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         cancelMusicTick();
+        cancelPanelAnimator();
         musicHelper.stop();
         contentHost.animate().cancel();
         card.animate().cancel();

@@ -9,12 +9,13 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.widget.Toast;
 
 public class HandleView extends View {
 
     public interface Listener {
-        void onHandleOpenRequested();
+        void onHandleSwipeStart();
+        void onHandleSwipeProgress(float progress);
+        void onHandleSwipeEnd(float progress, boolean cancelled);
         int onHandleDragTo(int proposedWindowY);
         void onHandleDragFinished();
         void onHandleLongPress();
@@ -23,21 +24,24 @@ public class HandleView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean rightSide = true;
     private int handleColor = Prefs.DEFAULT_HANDLE_COLOR;
+    private int transparency = 15;
+    private float widthDp = 8f;
     private Listener listener;
 
     private int windowY;
     private int touchSlop;
-    private float downRawX, downRawY, downViewX, downViewY;
+    private float downRawX, downRawY;
     private int downWindowY;
     private boolean dragging;
-    private boolean opened;
+    private boolean swiping;
     private boolean moved;
     private boolean longPressed;
+    private float swipeProgress;
 
     private final Runnable longPressRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!dragging && !opened && !moved && listener != null) {
+            if (!dragging && !swiping && !moved && listener != null) {
                 longPressed = true;
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 listener.onHandleLongPress();
@@ -50,15 +54,16 @@ public class HandleView extends View {
         setClickable(true);
         setFocusable(false);
         touchSlop = ViewConfiguration.get(c).getScaledTouchSlop();
-        // View itself is transparent; only the drawn bar is visible.
         setBackgroundColor(0x00000000);
     }
 
     public void setListener(Listener l) { listener = l; }
 
-    public void setState(boolean rightSide, int color) {
+    public void setState(boolean rightSide, int color, int transparency, float widthDp) {
         this.rightSide = rightSide;
         this.handleColor = color;
+        this.transparency = Math.max(0, Math.min(90, transparency));
+        this.widthDp = Math.max(4f, Math.min(16f, widthDp));
         invalidate();
     }
 
@@ -70,17 +75,17 @@ public class HandleView extends View {
         float w = getWidth();
         float h = getHeight();
         Context c = getContext();
-        float barW = Ui.dp(c, 8);
+        float barW = Math.min(Ui.dp(c, widthDp), w);
         float insetV = Ui.dp(c, 3);
         float left = rightSide ? w - barW : 0f;
         float right = rightSide ? w : barW;
         RectF bar = new RectF(left, insetV, right, h - insetV);
+        int alpha = Math.round(255f * (100 - transparency) / 100f);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Ui.blend(handleColor, 0xE6));
+        paint.setColor(Ui.blend(handleColor, alpha));
         canvas.drawRoundRect(bar, barW / 2f, barW / 2f, paint);
-        // subtle highlight on the outward side
-        paint.setColor(0x66FFFFFF);
-        float hiW = barW * 0.28f;
+        paint.setColor(Ui.blend(0xFFFFFF, Math.round(alpha * 0.4f)));
+        float hiW = Math.max(1f, barW * 0.28f);
         float hiLeft = rightSide ? (right - barW * 0.62f) : (left + barW * 0.34f);
         RectF hi = new RectF(hiLeft, insetV + Ui.dp(c, 10), hiLeft + hiW, h - insetV - Ui.dp(c, 10));
         canvas.drawRoundRect(hi, hiW / 2f, hiW / 2f, paint);
@@ -95,45 +100,45 @@ public class HandleView extends View {
             case MotionEvent.ACTION_DOWN:
                 downRawX = ev.getRawX();
                 downRawY = ev.getRawY();
-                downViewX = ev.getX();
-                downViewY = ev.getY();
                 downWindowY = windowY;
                 dragging = false;
-                opened = false;
+                swiping = false;
                 moved = false;
                 longPressed = false;
+                swipeProgress = 0f;
                 removeCallbacks(longPressRunnable);
                 postDelayed(longPressRunnable, 520);
                 return true;
 
             case MotionEvent.ACTION_MOVE: {
+                if (longPressed) return true;
                 float dx = ev.getRawX() - downRawX;
                 float dy = ev.getRawY() - downRawY;
                 float adx = Math.abs(dx), ady = Math.abs(dy);
-                if (!longPressed && !dragging && !opened && (adx > touchSlop || ady > touchSlop)) {
+                float inward = rightSide ? -dx : dx;
+                if (swiping) {
+                    swipeProgress = swipeProgressForInward(inward);
+                    listener.onHandleSwipeProgress(swipeProgress);
+                    return true;
+                }
+                if (dragging) {
+                    int actual = listener.onHandleDragTo(downWindowY + Math.round(dy));
+                    windowY = actual;
+                    return true;
+                }
+                if (!moved && (adx > touchSlop || ady > touchSlop)) {
                     moved = true;
                     removeCallbacks(longPressRunnable);
-                }
-                if (!opened && !dragging && adx > touchSlop * 2 && adx > ady * 1.2f) {
-                    float inward = rightSide ? -dx : dx;
-                    if (inward > Ui.dp(getContext(), 22)) {
-                        opened = true;
-                        removeCallbacks(longPressRunnable);
-                        listener.onHandleOpenRequested();
-                        return true;
-                    }
-                }
-                if (!opened && longPressed) {
-                    // dragged down while long-press fired: just ignore open; treat as vertical drag
-                }
-                if (!opened && ady > touchSlop && ady >= adx) {
-                    if (!dragging) {
+                    if (inward > 0 && adx >= ady * 0.85f) {
+                        swiping = true;
+                        swipeProgress = swipeProgressForInward(inward);
+                        listener.onHandleSwipeStart();
+                        listener.onHandleSwipeProgress(swipeProgress);
+                    } else if (ady > touchSlop && ady > adx * 1.1f) {
                         dragging = true;
-                        removeCallbacks(longPressRunnable);
+                        int actual = listener.onHandleDragTo(downWindowY + Math.round(dy));
+                        windowY = actual;
                     }
-                    int proposed = downWindowY + Math.round(dy);
-                    int actual = listener.onHandleDragTo(proposed);
-                    windowY = actual;
                 }
                 return true;
             }
@@ -141,16 +146,24 @@ public class HandleView extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
                 removeCallbacks(longPressRunnable);
-                if (dragging) {
+                boolean cancelled = action == MotionEvent.ACTION_CANCEL;
+                if (swiping) {
+                    swiping = false;
+                    listener.onHandleSwipeEnd(swipeProgress, cancelled);
+                } else if (dragging) {
                     dragging = false;
                     listener.onHandleDragFinished();
-                } else if (action == MotionEvent.ACTION_UP && !opened && !longPressed && !moved) {
-                    listener.onHandleOpenRequested();
                 }
+                // Tap alone does NOT open the panel: only slide from the edge opens it.
                 return true;
             }
         }
         return super.onTouchEvent(ev);
+    }
+
+    private float swipeProgressForInward(float inwardDpPx) {
+        float max = Ui.dp(getContext(), 200f);
+        return Math.max(0f, Math.min(1f, (inwardDpPx - touchSlop) / max));
     }
 
     @Override

@@ -21,8 +21,11 @@ import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
+
+import java.util.Collections;
 
 public class EdgePanelService extends Service {
 
@@ -100,7 +103,7 @@ public class EdgePanelService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_edge)
-                .setColor(0xFF5C9BFF)
+                .setColor(Ui.ACCENT)
                 .setContentTitle("namuedge")
                 .setContentText("엣지 패널이 실행 중입니다")
                 .setContentIntent(pi)
@@ -122,7 +125,8 @@ public class EdgePanelService extends Service {
                 panelRight = Prefs.isRightSide(this);
                 panelView.setRightSide(panelRight);
             }
-            if (Prefs.KEY_PANEL_APPS.equals(key) || Prefs.KEY_PANEL_MUSIC.equals(key) || Prefs.KEY_PANEL_TOOLS.equals(key)) {
+            if (Prefs.KEY_PANEL_APPS.equals(key) || Prefs.KEY_PANEL_MUSIC.equals(key)
+                    || Prefs.KEY_PANEL_TOOLS.equals(key) || Prefs.KEY_APP_COLUMNS.equals(key)) {
                 panelView.refreshFromPrefs();
             }
         }
@@ -182,12 +186,14 @@ public class EdgePanelService extends Service {
     private void addOrUpdateHandle() {
         boolean right = Prefs.isRightSide(this);
         int color = Prefs.getHandleColor(this);
-        int handleW = Ui.dp(this, 28);
+        int transparency = Prefs.getHandleTransparency(this);
+        float widthDp = Prefs.getHandleWidthDp(this);
+        int handleW = Ui.dp(this, 36);
         int baseH = Ui.dp(this, 64);
         int handleH = Math.max(Ui.dp(this, 40), Math.round(baseH * Prefs.getHandleSize(this)));
 
         if (handleView != null && handleParams != null && handleHeightPx == handleH && handleRight == right) {
-            handleView.setState(right, color);
+            handleView.setState(right, color, transparency, widthDp);
             handleParams.x = right ? screenW - handleW : 0;
             int minY = Ui.dp(this, 28);
             int maxY = Math.max(minY, screenH - handleH - Ui.dp(this, 28));
@@ -196,14 +202,27 @@ public class EdgePanelService extends Service {
             handleParams.y = y;
             handleView.setWindowY(y);
             try { wm.updateViewLayout(handleView, handleParams); } catch (Exception ignored) {}
+            applyGesturePriority(handleView);
             return;
         }
 
         removeHandle();
         HandleView hv = new HandleView(this);
-        hv.setState(right, color);
+        hv.setState(right, color, transparency, widthDp);
+        hv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyGesturePriority(v));
         hv.setListener(new HandleView.Listener() {
-            @Override public void onHandleOpenRequested() { showPanel(); }
+            @Override public void onHandleSwipeStart() { showPanel(); }
+            @Override public void onHandleSwipeProgress(float progress) {
+                if (panelView != null) panelView.setOpenProgress(progress, panelRight);
+            }
+            @Override public void onHandleSwipeEnd(float progress, boolean cancelled) {
+                if (panelView == null) return;
+                if (!cancelled && progress >= 0.25f) {
+                    panelView.animateOpen(panelRight, progress);
+                } else {
+                    closePanel();
+                }
+            }
             @Override public int onHandleDragTo(int proposedWindowY) {
                 if (handleView == null || handleParams == null) return proposedWindowY;
                 int minY = Ui.dp(EdgePanelService.this, 28);
@@ -252,6 +271,20 @@ public class EdgePanelService extends Service {
         handleParams = lp;
         handleHeightPx = handleH;
         handleRight = right;
+        applyGesturePriority(hv);
+    }
+
+    private void applyGesturePriority(View view) {
+        if (view == null || Build.VERSION.SDK_INT < 29) return;
+        try {
+            if (Prefs.isGesturePriority(this)) {
+                int w = Math.max(1, view.getWidth());
+                int h = Math.max(1, view.getHeight());
+                view.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, w, h)));
+            } else {
+                view.setSystemGestureExclusionRects(Collections.emptyList());
+            }
+        } catch (Exception ignored) {}
     }
 
     private void removeHandle() {
@@ -313,7 +346,7 @@ public class EdgePanelService extends Service {
             return;
         }
         panelView = pv;
-        pv.animateIn(panelRight);
+        pv.setOpenProgress(0f, panelRight);
     }
 
     private void closePanel() {

@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private Switch landscapeSwitch;
     private Switch aiSwitch;
     private TextView panelsSummary;
+    private TextView columnsSummary;
     private TextView screenSummary;
     private HandlePreviewView previewView;
     private TextView overlayStatus;
@@ -126,6 +127,11 @@ public class MainActivity extends Activity {
         LinearLayout rowPanels = makeClickableRow("패널", Prefs.getPanelSummary(this), v -> showPanelsDialog(), out);
         panelsSummary = out[0];
         settingsCard.addView(rowPanels);
+        settingsCard.addView(Ui.divider(this));
+
+        LinearLayout rowColumns = makeClickableRow("앱 패널 배열", Prefs.getAppColumnsLabel(this), v -> showColumnsDialog(), out);
+        columnsSummary = out[0];
+        settingsCard.addView(rowColumns);
         settingsCard.addView(Ui.divider(this));
 
         LinearLayout rowHandle = makeClickableRow("핸들 위치 및 스타일", null, v -> showHandleDialog(), out);
@@ -257,6 +263,7 @@ public class MainActivity extends Activity {
             aiSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> Prefs.setLongPressAi(MainActivity.this, isChecked));
         }
         if (panelsSummary != null) panelsSummary.setText(Prefs.getPanelSummary(this));
+        if (columnsSummary != null) columnsSummary.setText(Prefs.getAppColumnsLabel(this));
         if (screenSummary != null) screenSummary.setText(Prefs.getScreenModeLabel(this));
         refreshPreview();
         refreshStatus();
@@ -264,7 +271,8 @@ public class MainActivity extends Activity {
 
     private void refreshPreview() {
         if (previewView != null) {
-            previewView.setState(Prefs.isRightSide(this), Prefs.getHandleColor(this));
+            previewView.setState(Prefs.isRightSide(this), Prefs.getHandleColor(this),
+                    Prefs.getHandleTransparency(this), Prefs.getHandleWidthDp(this));
         }
     }
 
@@ -272,7 +280,7 @@ public class MainActivity extends Activity {
         boolean overlay = Settings.canDrawOverlays(this);
         if (overlayStatus != null) {
             overlayStatus.setText(overlay ? "허용됨" : "권한 필요 · 눌러서 설정");
-            overlayStatus.setTextColor(overlay ? 0xFF63D68B : 0xFFFFB454);
+            overlayStatus.setTextColor(overlay ? Ui.OK : Ui.WARN);
         }
         boolean listener = false;
         try {
@@ -282,13 +290,13 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
         if (listenerStatus != null) {
             listenerStatus.setText(listener ? "허용됨" : "권한 필요 · 눌러서 설정");
-            listenerStatus.setTextColor(listener ? 0xFF63D68B : 0xFFFFB454);
+            listenerStatus.setTextColor(listener ? Ui.OK : Ui.WARN);
         }
         boolean notifGranted = Build.VERSION.SDK_INT < 33
                 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
         if (notifStatus != null) {
             notifStatus.setText(notifGranted ? "허용됨" : "권한 필요 · 눌러서 설정");
-            notifStatus.setTextColor(notifGranted ? 0xFF63D68B : 0xFFFFB454);
+            notifStatus.setTextColor(notifGranted ? Ui.OK : Ui.WARN);
         }
         boolean running = EdgePanelService.isRunning();
         if (serviceStatus != null) {
@@ -297,13 +305,13 @@ public class MainActivity extends Activity {
                 serviceStatus.setTextColor(Ui.TEXT_SUB);
             } else if (!overlay) {
                 serviceStatus.setText("중지됨 (오버레이 권한 필요)");
-                serviceStatus.setTextColor(0xFFFFB454);
+                serviceStatus.setTextColor(Ui.WARN);
             } else if (running) {
                 serviceStatus.setText("실행 중 · 눌러서 다시 시작");
-                serviceStatus.setTextColor(0xFF63D68B);
+                serviceStatus.setTextColor(Ui.OK);
             } else {
                 serviceStatus.setText("시작 대기 · 눌러서 시작");
-                serviceStatus.setTextColor(0xFFFFB454);
+                serviceStatus.setTextColor(Ui.WARN);
             }
         }
     }
@@ -384,13 +392,13 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------------
 
     private AlertDialog.Builder dialogBuilder() {
-        return new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
+        return new AlertDialog.Builder(this, R.style.NamuDialog);
     }
 
     private void tintDialogButtons(AlertDialog d) {
         try {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.ACCENT);
-            d.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xFFB8B8C0);
+            d.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Ui.TEXT_SUB);
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(Ui.ACCENT);
         } catch (Exception ignored) {}
     }
@@ -406,6 +414,22 @@ public class MainActivity extends Activity {
                     Prefs.setPanels(this, checked[0], checked[1], checked[2]);
                     if (panelsSummary != null) panelsSummary.setText(Prefs.getPanelSummary(this));
                 })
+                .create();
+        d.setOnShowListener(x -> tintDialogButtons(d));
+        d.show();
+    }
+
+    private void showColumnsDialog() {
+        final String[] labels = {"1열", "2열 (기본)"};
+        int selected = Prefs.getAppColumns(this) - 1;
+        AlertDialog d = dialogBuilder()
+                .setTitle("앱 패널 배열")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    Prefs.setAppColumns(this, which + 1);
+                    if (columnsSummary != null) columnsSummary.setText(Prefs.getAppColumnsLabel(this));
+                    dialog.dismiss();
+                })
+                .setNegativeButton("닫기", null)
                 .create();
         d.setOnShowListener(x -> tintDialogButtons(d));
         d.show();
@@ -427,9 +451,25 @@ public class MainActivity extends Activity {
         d.show();
     }
 
+    private SeekBar accentSeekBar(int max, int progress) {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max);
+        bar.setProgress(progress);
+        bar.setProgressTintList(ColorStateList.valueOf(Ui.ACCENT));
+        bar.setThumbTintList(ColorStateList.valueOf(Ui.ACCENT));
+        return bar;
+    }
+
+    private LinearLayout valueHeader(String title, TextView valueView) {
+        LinearLayout row = Ui.horizontal(this);
+        row.addView(Ui.text(this, title, 13f, Ui.TEXT_SUB, true), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(valueView);
+        return row;
+    }
+
     private void showHandleDialog() {
         final boolean[] right = { Prefs.isRightSide(this) };
-        final int[] color = { Prefs.getHandleColor(this) };
+        final int[] color = { Prefs.getHandleColor(this) & 0x00FFFFFF };
 
         LinearLayout box = Ui.vertical(this);
         int p = Ui.dp(this, 22);
@@ -440,8 +480,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         srlp.topMargin = Ui.dp(this, 10);
         srlp.bottomMargin = Ui.dp(this, 8);
-        TextView btnRight = Ui.pillButton(this, "오른쪽", 0xFF2A2A2F, Ui.TEXT);
-        TextView btnLeft = Ui.pillButton(this, "왼쪽", 0xFF2A2A2F, Ui.TEXT);
+        TextView btnRight = Ui.pillButton(this, "오른쪽", Ui.CARD_2, Ui.TEXT);
+        TextView btnLeft = Ui.pillButton(this, "왼쪽", Ui.CARD_2, Ui.TEXT);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
         sideRow.addView(btnRight, half);
         LinearLayout.LayoutParams gapLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -451,8 +491,8 @@ public class MainActivity extends Activity {
 
         final Runnable[] updateSideUi = new Runnable[1];
         updateSideUi[0] = () -> {
-            btnRight.setBackground(Ui.clickable(right[0] ? Ui.ACCENT : 0xFF2A2A2F, 20f, this));
-            btnLeft.setBackground(Ui.clickable(right[0] ? 0xFF2A2A2F : Ui.ACCENT, 20f, this));
+            btnRight.setBackground(Ui.clickable(right[0] ? Ui.ACCENT : Ui.CARD_2, 20f, this));
+            btnLeft.setBackground(Ui.clickable(right[0] ? Ui.CARD_2 : Ui.ACCENT, 20f, this));
             btnRight.setTextColor(right[0] ? Color.WHITE : Ui.TEXT);
             btnLeft.setTextColor(right[0] ? Ui.TEXT : Color.WHITE);
         };
@@ -470,45 +510,7 @@ public class MainActivity extends Activity {
             refreshPreview();
         });
 
-        box.addView(Ui.text(this, "세로 위치", 13f, Ui.TEXT_SUB, true));
-        SeekBar posBar = new SeekBar(this);
-        posBar.setMax(90);
-        posBar.setProgress(Math.round((Prefs.getHandleY(this) - 0.05f) * 100f));
-        posBar.setProgressTintList(ColorStateList.valueOf(Ui.ACCENT));
-        posBar.setThumbTintList(ColorStateList.valueOf(Ui.ACCENT));
-        posBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser) {
-                    Prefs.setHandleY(MainActivity.this, 0.05f + progress / 100f);
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        plp.topMargin = Ui.dp(this, 4);
-        box.addView(posBar, plp);
-
-        box.addView(Ui.text(this, "핸들 크기", 13f, Ui.TEXT_SUB, true));
-        SeekBar sizeBar = new SeekBar(this);
-        sizeBar.setMax(100);
-        sizeBar.setProgress(Math.round((Prefs.getHandleSize(this) - 0.75f) / 0.75f * 100f));
-        sizeBar.setProgressTintList(ColorStateList.valueOf(Ui.ACCENT));
-        sizeBar.setThumbTintList(ColorStateList.valueOf(Ui.ACCENT));
-        sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser) {
-                    Prefs.setHandleSize(MainActivity.this, 0.75f + progress * 0.0075f);
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        slp.topMargin = Ui.dp(this, 4);
-        slp.bottomMargin = Ui.dp(this, 8);
-        box.addView(sizeBar, slp);
-
+        // Color presets + custom picker
         box.addView(Ui.text(this, "핸들 색상", 13f, Ui.TEXT_SUB, true));
         LinearLayout colorRow = Ui.horizontal(this);
         colorRow.setGravity(Gravity.CENTER);
@@ -520,7 +522,7 @@ public class MainActivity extends Activity {
         final Runnable[] updateColors = new Runnable[1];
         updateColors[0] = () -> {
             for (int i = 0; i < swatches.length; i++) {
-                boolean sel = Ui.HANDLE_COLORS[i] == color[0];
+                boolean sel = (Ui.HANDLE_COLORS[i] & 0x00FFFFFF) == (color[0] & 0x00FFFFFF);
                 GradientDrawable g = Ui.circle(Ui.HANDLE_COLORS[i], this);
                 if (sel) g.setStroke(Ui.dp(this, 2.5f), Color.WHITE);
                 swatches[i].setBackground(new android.graphics.drawable.RippleDrawable(
@@ -531,11 +533,11 @@ public class MainActivity extends Activity {
             final int ci = i;
             View sw = new View(this);
             swatches[i] = sw;
-            int sz = Ui.dp(this, 34);
+            int sz = Ui.dp(this, 32);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
-            lp.setMargins(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
+            lp.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
             sw.setOnClickListener(v -> {
-                color[0] = Ui.HANDLE_COLORS[ci];
+                color[0] = Ui.HANDLE_COLORS[ci] & 0x00FFFFFF;
                 Prefs.setHandleColor(MainActivity.this, color[0]);
                 updateColors[0].run();
                 refreshPreview();
@@ -544,11 +546,231 @@ public class MainActivity extends Activity {
         }
         updateColors[0].run();
 
+        TextView customColorBtn = Ui.pillButton(this, "색상 직접 지정", Ui.CARD_2, Ui.TEXT);
+        LinearLayout.LayoutParams cclp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        cclp.gravity = Gravity.CENTER_HORIZONTAL;
+        cclp.topMargin = Ui.dp(this, 10);
+        cclp.bottomMargin = Ui.dp(this, 6);
+        customColorBtn.setOnClickListener(v -> showCustomColorDialog(color[0], newColor -> {
+            color[0] = newColor & 0x00FFFFFF;
+            Prefs.setHandleColor(MainActivity.this, color[0]);
+            updateColors[0].run();
+            refreshPreview();
+        }));
+        box.addView(customColorBtn, cclp);
+
+        // Transparency (0 = solid, 90 = very transparent)
+        box.addView(valueHeader("투명도 (높을수록 더 투명)", Ui.text(this, Prefs.getHandleTransparency(this) + "%", 13f, Ui.ACCENT, true)));
+        final TextView transparencyValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar transparencyBar = accentSeekBar(90, Prefs.getHandleTransparency(this));
+        transparencyBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    Prefs.setHandleTransparency(MainActivity.this, progress);
+                    transparencyValue.setText(progress + "%");
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        trlp.topMargin = Ui.dp(this, 2);
+        box.addView(transparencyBar, trlp);
+
+        // Vertical position
+        box.addView(Ui.text(this, "세로 위치", 13f, Ui.TEXT_SUB, true));
+        SeekBar posBar = accentSeekBar(90, Math.round((Prefs.getHandleY(this) - 0.05f) * 100f));
+        posBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) Prefs.setHandleY(MainActivity.this, 0.05f + progress / 100f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        plp.topMargin = Ui.dp(this, 2);
+        box.addView(posBar, plp);
+
+        // Length
+        box.addView(Ui.text(this, "핸들 길이", 13f, Ui.TEXT_SUB, true));
+        SeekBar sizeBar = accentSeekBar(100, Math.round((Prefs.getHandleSize(this) - 0.75f) / 0.75f * 100f));
+        sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    Prefs.setHandleSize(MainActivity.this, 0.75f + progress * 0.0075f);
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        slp.topMargin = Ui.dp(this, 2);
+        box.addView(sizeBar, slp);
+
+        // Thickness
+        box.addView(valueHeader("핸들 두께", Ui.text(this, String.format(java.util.Locale.US, "%.0f dp", Prefs.getHandleWidthDp(this)), 13f, Ui.ACCENT, true)));
+        final TextView widthValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar widthBar = accentSeekBar(120, Math.round((Prefs.getHandleWidthDp(this) - 4f) * 10f));
+        widthBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    float dp = 4f + progress / 10f;
+                    Prefs.setHandleWidthDp(MainActivity.this, dp);
+                    widthValue.setText(String.format(java.util.Locale.US, "%.1f dp", dp));
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        wlp.topMargin = Ui.dp(this, 2);
+        wlp.bottomMargin = Ui.dp(this, 8);
+        box.addView(widthBar, wlp);
+
+        // Gesture priority
+        box.addView(Ui.divider(this));
+        LinearLayout gestureTop = Ui.horizontal(this);
+        LinearLayout.LayoutParams gtlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        gtlp.topMargin = Ui.dp(this, 12);
+        gestureTop.addView(Ui.text(this, "핸들 영역 제스처 우선권", 15f, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        Switch gestureSwitch = Ui.makeSwitch(this);
+        gestureSwitch.setChecked(Prefs.isGesturePriority(this));
+        gestureSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            Prefs.setGesturePriority(MainActivity.this, isChecked);
+            refreshPreview();
+        });
+        gestureTop.addView(gestureSwitch);
+        box.addView(gestureTop, gtlp);
+
+        TextView gestureDesc = Ui.text(this,
+                "핸들 영역을 시스템 뒤로가기·사이드 제스처에서 제외하도록 요청해 핸들 터치가 우선되게 합니다. 일부 ZUI/제조사 자체 사이드바 제스처는 시스템 설정에서 함께 조정이 필요할 수 있습니다.",
+                11.5f, Ui.TEXT_SUB, false);
+        gestureDesc.setLineSpacing(Ui.dp(this, 3), 1f);
+        LinearLayout.LayoutParams gdlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        gdlp.topMargin = Ui.dp(this, 6);
+        gdlp.bottomMargin = Ui.dp(this, 6);
+        box.addView(gestureDesc, gdlp);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(box, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         AlertDialog d = dialogBuilder()
                 .setTitle("핸들 위치 및 스타일")
-                .setView(box)
+                .setView(scroll)
                 .setPositiveButton("완료", null)
                 .create();
+        d.setOnShowListener(x -> tintDialogButtons(d));
+        d.show();
+    }
+
+    private void showCustomColorDialog(int initialColor, java.util.function.IntConsumer onChanged) {
+        final int original = initialColor & 0x00FFFFFF;
+        float[] hsv = new float[3];
+        Color.colorToHSV(original | 0xFF000000, hsv);
+        final int[] hsvInt = {
+                Math.round(hsv[0]),
+                Math.round(hsv[1] * 100f),
+                Math.round(hsv[2] * 100f)
+        };
+        final int[] current = { original };
+
+        LinearLayout box = Ui.vertical(this);
+        int p = Ui.dp(this, 22);
+        box.setPadding(p, Ui.dp(this, 8), p, Ui.dp(this, 4));
+
+        View swatch = new View(this);
+        swatch.setBackground(Ui.rounded(0xFF000000 | original, 22f, this));
+        LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76));
+        swlp.gravity = Gravity.CENTER_HORIZONTAL;
+        swlp.bottomMargin = Ui.dp(this, 8);
+        box.addView(swatch, swlp);
+
+        TextView hexView = Ui.text(this, String.format(java.util.Locale.US, "#%06X", original), 14f, Ui.TEXT, true);
+        hexView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams hxlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hxlp.bottomMargin = Ui.dp(this, 8);
+        box.addView(hexView, hxlp);
+
+        final Runnable[] apply = new Runnable[1];
+        apply[0] = () -> {
+            current[0] = Color.HSVToColor(new float[]{ hsvInt[0], hsvInt[1] / 100f, hsvInt[2] / 100f }) & 0x00FFFFFF;
+            swatch.setBackground(Ui.rounded(0xFF000000 | current[0], 22f, this));
+            hexView.setText(String.format(java.util.Locale.US, "#%06X", current[0]));
+            Prefs.setHandleColor(MainActivity.this, current[0]);
+            onChanged.accept(current[0]);
+            refreshPreview();
+        };
+
+        box.addView(valueHeader("색상 (Hue)", Ui.text(this, hsvInt[0] + "°", 13f, Ui.ACCENT, true)));
+        final TextView hueVal = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar hueBar = accentSeekBar(360, hsvInt[0]);
+        hueBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    hsvInt[0] = progress;
+                    hueVal.setText(progress + "°");
+                    apply[0].run();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        box.addView(hueBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        box.addView(valueHeader("채도", Ui.text(this, hsvInt[1] + "%", 13f, Ui.ACCENT, true)));
+        final TextView satVal = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar satBar = accentSeekBar(100, hsvInt[1]);
+        satBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    hsvInt[1] = progress;
+                    satVal.setText(progress + "%");
+                    apply[0].run();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        box.addView(satBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        box.addView(valueHeader("밝기", Ui.text(this, hsvInt[2] + "%", 13f, Ui.ACCENT, true)));
+        final TextView valVal = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar valBar = accentSeekBar(100, hsvInt[2]);
+        valBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    hsvInt[2] = progress;
+                    valVal.setText(progress + "%");
+                    apply[0].run();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        box.addView(valBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        AlertDialog d = dialogBuilder()
+                .setTitle("색상 직접 지정")
+                .setView(box)
+                .setNegativeButton("취소", (dialog, which) -> {
+                    current[0] = original;
+                    Prefs.setHandleColor(MainActivity.this, original);
+                    onChanged.accept(original);
+                    refreshPreview();
+                })
+                .setPositiveButton("완료", null)
+                .create();
+        d.setOnCancelListener(dialog -> {
+            Prefs.setHandleColor(MainActivity.this, original);
+            onChanged.accept(original);
+            refreshPreview();
+        });
         d.setOnShowListener(x -> tintDialogButtons(d));
         d.show();
     }
@@ -581,7 +803,7 @@ public class MainActivity extends Activity {
             if (updateSummary != null) {
                 if (newer) {
                     updateSummary.setText("새 버전 v" + info.version + " 있음 · 눌러서 업데이트");
-                    updateSummary.setTextColor(0xFF63D68B);
+                    updateSummary.setTextColor(Ui.OK);
                 } else {
                     updateSummary.setText("현재 v" + current + " · 최신 버전");
                     updateSummary.setTextColor(Ui.ACCENT);
@@ -619,7 +841,7 @@ public class MainActivity extends Activity {
     private void showInfoDialog() {
         AlertDialog d = dialogBuilder()
                 .setTitle("namuedge 정보")
-                .setMessage("namuedge 1.0.0\n\nOne UI 9 스타일의 독립 엣지 패널입니다.\nZUI / 일반 Android에서 루팅 없이 동작합니다.\n\n· 화면 가장자리 핸들\n· 앱 / Music / 도구 패널\n· 핸들 위치·크기·색상 설정\n· 길게 눌러 AI 셀렉트 실행")
+                .setMessage("namuedge " + UpdateChecker.currentVersion(this) + "\n\nOne UI 9 스타일의 독립 엣지 패널입니다.\nZUI / 일반 Android에서 루팅 없이 동작합니다.\n\n· 화면 가장자리 핸들\n· 앱 / Music / 도구 패널\n· 핸들 위치·길이·두께·색상·투명도 설정\n· 핸들 영역 제스처 우선권\n· 길게 눌러 AI 셀렉트 실행")
                 .setPositiveButton("확인", null)
                 .create();
         d.setOnShowListener(x -> tintDialogButtons(d));

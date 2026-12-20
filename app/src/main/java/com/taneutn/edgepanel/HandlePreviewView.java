@@ -10,10 +10,12 @@ public class HandlePreviewView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean rightSide = true;
     private int handleColor = Prefs.DEFAULT_HANDLE_COLOR;
+    private int transparency = 15;
+    private float widthDp = 8f;
 
     private static final int[] DOTS = {
-            0xFFF48FB1, 0xFFB39DDB, 0xFF64B5F6, 0xFF66BB6A,
-            0xFFF48FB1, 0xFFFFB74D, 0xFFFFFFFF, 0xFF5C9BFF
+            0xFFD0380F, 0xFFFF8A66, 0xFF8FD6A5, 0xFF4C9BFF,
+            0xFFA9B5B6, 0xFFF2B84B, 0xFFFFFFFF, 0xFFD0380F
     };
 
     public HandlePreviewView(Context c) {
@@ -21,9 +23,11 @@ public class HandlePreviewView extends View {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     }
 
-    public void setState(boolean rightSide, int handleColor) {
+    public void setState(boolean rightSide, int handleColor, int transparency, float widthDp) {
         this.rightSide = rightSide;
         this.handleColor = handleColor;
+        this.transparency = Math.max(0, Math.min(90, transparency));
+        this.widthDp = Math.max(4f, Math.min(16f, widthDp));
         invalidate();
     }
 
@@ -40,7 +44,7 @@ public class HandlePreviewView extends View {
         RectF card = new RectF(left, top, left + cardW, top + cardH);
 
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFF2B2F37);
+        paint.setColor(0xFF313B3E);
         paint.setShadowLayer(Ui.dp(c, 8), 0, Ui.dp(c, 3), 0x66000000);
         canvas.drawRoundRect(card, Ui.dp(c, 18), Ui.dp(c, 18), paint);
         paint.clearShadowLayer();
@@ -59,17 +63,20 @@ public class HandlePreviewView extends View {
             y += pillH + gap;
         }
 
-        // outer edge handle
-        float barW = Math.min(cardW * 0.06f, Ui.dp(c, 6));
+        // outer edge handle (preview scaled width + transparency)
+        float barW = Ui.dp(c, Math.max(3f, widthDp * 0.75f));
+        barW = Math.min(barW, cardW * 0.16f);
         float barH = Math.min(cardH * 0.34f, Ui.dp(c, 58));
         float barLeft = rightSide ? card.right - Ui.dp(c, 2) : card.left - barW + Ui.dp(c, 2);
         barLeft = Math.max(2, Math.min(w - barW - 2, barLeft));
         RectF bar = new RectF(barLeft, card.centerY() - barH / 2f, barLeft + barW, card.centerY() + barH / 2f);
-        paint.setColor(handleColor);
+        int alpha = Math.round(255f * (100 - transparency) / 100f);
+        paint.setColor(Ui.blend(handleColor, alpha));
         canvas.drawRoundRect(bar, barW / 2f, barW / 2f, paint);
-        paint.setColor(0x55FFFFFF);
-        RectF hi = new RectF(barLeft + barW * 0.32f, bar.top + barH * 0.16f,
-                barLeft + barW * 0.62f, bar.bottom - barH * 0.16f);
-        canvas.drawRoundRect(hi, barW * 0.15f, barW * 0.15f, paint);
+        paint.setColor(Ui.blend(0xFFFFFF, Math.round(alpha * 0.4f)));
+        float hiW = barW * 0.28f;
+        float hiLeft = rightSide ? (bar.right - barW * 0.62f) : (bar.left + barW * 0.34f);
+        RectF hi = new RectF(hiLeft, bar.top + barH * 0.16f, hiLeft + hiW, bar.bottom - barH * 0.16f);
+        canvas.drawRoundRect(hi, hiW / 2f, hiW / 2f, paint);
     }
 }

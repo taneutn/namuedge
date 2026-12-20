@@ -14,17 +14,21 @@ public final class Prefs {
     public static final String KEY_PANEL_APPS = "panel_apps";
     public static final String KEY_PANEL_MUSIC = "panel_music";
     public static final String KEY_PANEL_TOOLS = "panel_tools";
+    public static final String KEY_APP_COLUMNS = "app_columns";
     public static final String KEY_SIDE = "handle_side";
     public static final String KEY_HANDLE_Y = "handle_y";
     public static final String KEY_HANDLE_COLOR = "handle_color";
+    public static final String KEY_HANDLE_TRANSPARENCY = "handle_transparency";
+    public static final String KEY_HANDLE_WIDTH = "handle_width_dp";
     public static final String KEY_HANDLE_SIZE = "handle_size";
+    public static final String KEY_GESTURE_PRIORITY = "gesture_priority";
     public static final String KEY_SCREEN_MODE = "screen_mode";
     public static final String KEY_LANDSCAPE = "landscape_enabled";
     public static final String KEY_LONGPRESS_AI = "longpress_ai";
     public static final String KEY_FAVORITES = "favorite_packages";
     public static final String KEY_FAVORITES_SET = "favorite_packages_set";
 
-    public static final int DEFAULT_HANDLE_COLOR = 0xFF5C9BFF;
+    public static final int DEFAULT_HANDLE_COLOR = 0xFFD0380F;
     public static final String SIDE_RIGHT = "right";
     public static final String SIDE_LEFT = "left";
     public static final String SCREEN_MAIN_COVER = "main_cover";
@@ -52,6 +56,16 @@ public final class Prefs {
                 .putBoolean(KEY_PANEL_TOOLS, tools).apply();
     }
 
+    public static int getAppColumns(Context c) {
+        return Math.max(1, Math.min(2, sp(c).getInt(KEY_APP_COLUMNS, 2)));
+    }
+    public static void setAppColumns(Context c, int cols) {
+        sp(c).edit().putInt(KEY_APP_COLUMNS, Math.max(1, Math.min(2, cols))).apply();
+    }
+    public static String getAppColumnsLabel(Context c) {
+        return getAppColumns(c) == 1 ? "1열" : "2열 (기본)";
+    }
+
     public static boolean isRightSide(Context c) { return SIDE_RIGHT.equals(sp(c).getString(KEY_SIDE, SIDE_RIGHT)); }
     public static void setRightSide(Context c, boolean right) {
         sp(c).edit().putString(KEY_SIDE, right ? SIDE_RIGHT : SIDE_LEFT).apply();
@@ -60,11 +74,24 @@ public final class Prefs {
     public static float getHandleY(Context c) { return clamp(sp(c).getFloat(KEY_HANDLE_Y, 0.5f), 0.05f, 0.95f); }
     public static void setHandleY(Context c, float v) { sp(c).edit().putFloat(KEY_HANDLE_Y, clamp(v, 0.05f, 0.95f)).apply(); }
 
-    public static int getHandleColor(Context c) { return sp(c).getInt(KEY_HANDLE_COLOR, DEFAULT_HANDLE_COLOR); }
-    public static void setHandleColor(Context c, int color) { sp(c).edit().putInt(KEY_HANDLE_COLOR, color).apply(); }
+    public static int getHandleColor(Context c) { return sp(c).getInt(KEY_HANDLE_COLOR, DEFAULT_HANDLE_COLOR) | 0xFF000000; }
+    public static void setHandleColor(Context c, int color) {
+        sp(c).edit().putInt(KEY_HANDLE_COLOR, color & 0x00FFFFFF).apply();
+    }
+
+    public static int getHandleTransparency(Context c) { return Math.max(0, Math.min(90, sp(c).getInt(KEY_HANDLE_TRANSPARENCY, 15))); }
+    public static void setHandleTransparency(Context c, int v) {
+        sp(c).edit().putInt(KEY_HANDLE_TRANSPARENCY, Math.max(0, Math.min(90, v))).apply();
+    }
+
+    public static float getHandleWidthDp(Context c) { return clamp(sp(c).getFloat(KEY_HANDLE_WIDTH, 8f), 4f, 16f); }
+    public static void setHandleWidthDp(Context c, float v) { sp(c).edit().putFloat(KEY_HANDLE_WIDTH, clamp(v, 4f, 16f)).apply(); }
 
     public static float getHandleSize(Context c) { return clamp(sp(c).getFloat(KEY_HANDLE_SIZE, 1.0f), 0.75f, 1.5f); }
     public static void setHandleSize(Context c, float v) { sp(c).edit().putFloat(KEY_HANDLE_SIZE, clamp(v, 0.75f, 1.5f)).apply(); }
+
+    public static boolean isGesturePriority(Context c) { return sp(c).getBoolean(KEY_GESTURE_PRIORITY, true); }
+    public static void setGesturePriority(Context c, boolean v) { sp(c).edit().putBoolean(KEY_GESTURE_PRIORITY, v).apply(); }
 
     public static String getScreenMode(Context c) { return sp(c).getString(KEY_SCREEN_MODE, SCREEN_MAIN_COVER); }
     public static void setScreenMode(Context c, String mode) { sp(c).edit().putString(KEY_SCREEN_MODE, mode).apply(); }
