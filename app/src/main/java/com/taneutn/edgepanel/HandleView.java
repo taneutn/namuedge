@@ -172,7 +172,7 @@ public class HandleView extends View {
                 longPressed = false;
                 swipeProgress = 0f;
                 removeCallbacks(longPressRunnable);
-                postDelayed(longPressRunnable, 520);
+                postDelayed(longPressRunnable, 450);
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 animate().cancel();
                 setTranslationX(inwardRestTranslation());
@@ -199,7 +199,7 @@ public class HandleView extends View {
                     windowY = actual;
                     return true;
                 }
-                if (!moved && (adx > touchSlop * 1.5f || ady > touchSlop * 1.5f)) {
+                if (!moved && (adx > touchSlop * 2.5f || ady > touchSlop * 2.5f)) {
                     moved = true;
                     removeCallbacks(longPressRunnable);
                     if (inward > 0 && adx >= ady * 0.85f) {
