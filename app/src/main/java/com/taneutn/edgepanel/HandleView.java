@@ -173,6 +173,7 @@ public class HandleView extends View {
                 swipeProgress = 0f;
                 removeCallbacks(longPressRunnable);
                 postDelayed(longPressRunnable, 520);
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 animate().cancel();
                 setTranslationX(inwardRestTranslation());
                 setScaleX(1.12f);

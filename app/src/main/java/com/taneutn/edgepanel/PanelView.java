@@ -18,12 +18,16 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.TextUtils;
+import android.widget.EditText;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.animation.PathInterpolator;
 import android.widget.CheckBox;
@@ -87,6 +91,7 @@ public class PanelView extends FrameLayout {
     private boolean editMode;
     private boolean showAllApps;
     private final Set<String> workingFavorites = new LinkedHashSet<>();
+    private FrameLayout editOverlay;
 
     // Drag-to-reorder state
     private int dragFromIndex = -1;
@@ -714,6 +719,154 @@ public class PanelView extends FrameLayout {
             }
         }
         editMode = true;
+        showEditOverlayImpl();
+    }
+
+    private void showEditOverlayImpl() {
+        hideEditOverlay();
+        editOverlay = new FrameLayout(ctx);
+        editOverlay.setBackgroundColor(Color.argb(102, 240, 242, 245));
+
+        LinearLayout root = Ui.horizontal(ctx);
+        root.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16));
+        root.setGravity(Gravity.CENTER);
+
+        LinearLayout leftCard = Ui.vertical(ctx);
+        leftCard.setBackground(Ui.rounded(0xE6FFFFFF, 20f, ctx));
+        leftCard.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10));
+        leftCard.setElevation(Ui.dp(ctx, 8));
+
+        TextView leftTitle = Ui.text(ctx, "추가할 앱", 15f, Ui.TEXT, true);
+        leftTitle.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 6));
+        leftCard.addView(leftTitle);
+
+        EditText search = new EditText(ctx);
+        search.setHint("앱 검색");
+        search.setSingleLine(true);
+        search.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8));
+        search.setBackground(Ui.rounded(0xFFF2F4F6, 12f, ctx));
+        leftCard.addView(search, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        ScrollView leftScroll = makeScroll();
+        LinearLayout leftList = Ui.vertical(ctx);
+        leftScroll.addView(leftList, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        leftCard.addView(leftScroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout rightCard = Ui.vertical(ctx);
+        rightCard.setBackground(Ui.rounded(0xE6FFFFFF, 20f, ctx));
+        rightCard.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10));
+        rightCard.setElevation(Ui.dp(ctx, 8));
+
+        TextView rightTitle = Ui.text(ctx, "패널 앱", 15f, Ui.TEXT, true);
+        rightTitle.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 6));
+        rightCard.addView(rightTitle);
+
+        TextView done = Ui.pillButton(ctx, "완료", Ui.ACCENT, Color.WHITE);
+        done.setOnClickListener(v -> exitEditMode(true));
+        LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        doneLp.gravity = Gravity.END;
+        doneLp.bottomMargin = Ui.dp(ctx, 6);
+        rightCard.addView(done, doneLp);
+
+        ScrollView rightScroll = makeScroll();
+        LinearLayout rightList = Ui.vertical(ctx);
+        rightScroll.addView(rightList, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        rightCard.addView(rightScroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f);
+        cardLp.setMargins(Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6), 0);
+        root.addView(leftCard, cardLp);
+        root.addView(rightCard, cardLp);
+
+        editOverlay.addView(root, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(editOverlay, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        final String[] query = {""};
+        final Runnable[] rebuildHolder = new Runnable[1];
+        Runnable rebuild = () -> {
+            leftList.removeAllViews();
+            rightList.removeAllViews();
+            for (String pkg : workingFavorites) {
+                AppRepository.AppEntry entry = findApp(pkg);
+                if (entry == null) continue;
+                rightList.addView(makeEditRow(entry, false, rebuildHolder[0]), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            }
+            for (AppRepository.AppEntry entry : AppRepository.load(ctx)) {
+                if (workingFavorites.contains(entry.packageName)) continue;
+                if (!query[0].isEmpty() && (entry.label == null || !entry.label.toLowerCase().contains(query[0].toLowerCase()))) continue;
+                leftList.addView(makeEditRow(entry, true, rebuildHolder[0]), new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            }
+        };
+        rebuildHolder[0] = rebuild;
+
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                query[0] = s == null ? "" : s.toString();
+                rebuild.run();
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        rebuild.run();
+    }
+
+    private AppRepository.AppEntry findApp(String pkg) {
+        for (AppRepository.AppEntry e : AppRepository.load(ctx)) {
+            if (e.packageName.equals(pkg)) return e;
+        }
+        return null;
+    }
+
+    private View makeEditRow(AppRepository.AppEntry entry, boolean addMode, Runnable rebuild) {
+        LinearLayout row = Ui.horizontal(ctx);
+        row.setPadding(Ui.dp(ctx, 6), Ui.dp(ctx, 6), Ui.dp(ctx, 6), Ui.dp(ctx, 6));
+        row.setBackground(Ui.clickable(0x00000000, 12f, ctx));
+        row.setClickable(true);
+
+        if (entry.icon != null) {
+            ImageView icon = new ImageView(ctx);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setImageDrawable(entry.icon);
+            row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(ctx, 36), Ui.dp(ctx, 36)));
+        } else {
+            TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 16f, Color.WHITE, true);
+            fb.setGravity(Gravity.CENTER);
+            fb.setBackground(Ui.rounded(Ui.ACCENT_BLUE, 10f, ctx));
+            row.addView(fb, new LinearLayout.LayoutParams(Ui.dp(ctx, 36), Ui.dp(ctx, 36)));
+        }
+
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 13f, Ui.TEXT, false);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        llp.leftMargin = Ui.dp(ctx, 8);
+        row.addView(label, llp);
+
+        TextView action = Ui.text(ctx, addMode ? "+" : "−", 20f, addMode ? Ui.ACCENT : 0xFFFF6B6B, true);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8), 0);
+        action.setOnClickListener(v -> {
+            if (addMode) workingFavorites.add(entry.packageName);
+            else workingFavorites.remove(entry.packageName);
+            rebuild.run();
+        });
+        row.addView(action, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+
+        return row;
+    }
+
+    private void hideEditOverlay() {
+        if (editOverlay != null && editOverlay.getParent() != null) {
+            ((ViewGroup) editOverlay.getParent()).removeView(editOverlay);
+        }
+        editOverlay = null;
+    }
+
+    private void exitEditMode(boolean save) {
+        if (save) Prefs.setFavorites(ctx, workingFavorites);
+        editMode = false;
+        hideEditOverlay();
         buildCurrentPage();
     }
 
