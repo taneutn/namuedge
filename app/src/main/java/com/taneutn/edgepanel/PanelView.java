@@ -822,7 +822,7 @@ public class PanelView extends FrameLayout {
         items.add(new ToolItem("디스플레이", "☀", 0xFFD9902F, new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
         items.add(new ToolItem("배터리", "⚡", 0xFF5FA88F, new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
         items.add(new ToolItem("앱", "▦", 0xFFC8453F, new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
-        items.add(new ToolItem("홈", "⌂", 0xFFD0380F, new Intent(Settings.ACTION_HOME_SETTINGS)));
+        items.add(new ToolItem("홈", "⌂", 0xFF5FA88F, new Intent(Settings.ACTION_HOME_SETTINGS)));
         return items;
     }
 

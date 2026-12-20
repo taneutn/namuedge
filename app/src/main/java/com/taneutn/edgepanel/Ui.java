@@ -14,12 +14,12 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 public final class Ui {
-    // Palette aligned with Namu Panel / namuhome (teal-tinted dark surfaces + Namu orange accent)
+    // Namu dark surfaces (Namu Panel / namuhome) + One UI / namuhome night blue accent
     public static final int BG = 0xFF101415;
     public static final int CARD = 0xFF1F2628;
     public static final int CARD_2 = 0xFF2A3336;
     public static final int PANEL_CARD = 0xF2383C3F;
-    public static final int ACCENT = 0xFFD0380F;
+    public static final int ACCENT = 0xFF4C9BFF;
     public static final int ACCENT_BLUE = 0xFF4C9BFF;
     public static final int OK = 0xFF8FD6A5;
     public static final int WARN = 0xFFFF8A66;
@@ -28,7 +28,7 @@ public final class Ui {
     public static final int DIVIDER = 0xFF2C3638;
     public static final int TRACK_OFF = 0xFF465356;
     public static final int[] HANDLE_COLORS = {
-            0xFFD0380F, 0xFF4C9BFF, 0xFF8FD6A5, 0xFFD9902F, 0xFF8B7CF6, 0xFFE5E7EB
+            0xFF4C9BFF, 0xFFD0380F, 0xFF8FD6A5, 0xFFD9902F, 0xFF8B7CF6, 0xFFE5E7EB
     };
 
     private Ui() {}

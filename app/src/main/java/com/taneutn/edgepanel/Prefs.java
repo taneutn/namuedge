@@ -30,7 +30,7 @@ public final class Prefs {
     public static final String KEY_FAVORITES = "favorite_packages";
     public static final String KEY_FAVORITES_SET = "favorite_packages_set";
 
-    public static final int DEFAULT_HANDLE_COLOR = 0xFFD0380F;
+    public static final int DEFAULT_HANDLE_COLOR = 0xFF4C9BFF;
     public static final String SIDE_RIGHT = "right";
     public static final String SIDE_LEFT = "left";
     public static final String SCREEN_MAIN_COVER = "main_cover";

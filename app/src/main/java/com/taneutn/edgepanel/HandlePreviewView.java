@@ -16,8 +16,8 @@ public class HandlePreviewView extends View {
     private float borderWidthDp = 0f;
 
     private static final int[] DOTS = {
-            0xFFD0380F, 0xFFFF8A66, 0xFF8FD6A5, 0xFF4C9BFF,
-            0xFFA9B5B6, 0xFFF2B84B, 0xFFFFFFFF, 0xFFD0380F
+            0xFF4C9BFF, 0xFF8FD6A5, 0xFFD0380F, 0xFFFF8A66,
+            0xFFA9B5B6, 0xFFF2B84B, 0xFFFFFFFF, 0xFF4C9BFF
     };
 
     public HandlePreviewView(Context c) {
