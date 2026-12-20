@@ -181,31 +181,15 @@ public final class AppRepository {
     }
 
     public static boolean launchCircleToSearch(Context ctx) {
-        // 1) System assistant hook (most likely to trigger Circle to Search when configured)
-        Intent[] system = {
-                new Intent(Intent.ACTION_ASSIST),
-                new Intent(Intent.ACTION_VOICE_COMMAND),
-                new Intent(Intent.ACTION_SEARCH_LONG_PRESS)
-        };
-        for (Intent f : system) {
-            try {
-                Intent i = new Intent(f);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                ctx.startActivity(i);
-                return true;
-            } catch (Exception ignored) {}
-        }
-
-        // 2) Manufacturer / known AI select or Circle to Search packages
+        // 1) Manufacturer / known Circle to Search or AI select packages
         if (launchAiSelect(ctx)) return true;
 
-        // 3) Google assistant / Lens surfaces
+        // 2) Google Circle to Search / Lens specific surfaces
         String[][] googleTargets = {
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.screenshot.ScreenshotActivity"},
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.lens.LensExportedActivity"},
                 {"com.google.android.apps.search.lens", "com.google.android.apps.search.lens.MainActivity"},
-                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.assistant.assistant.MainActivity"},
-                {"com.google.android.googlequicksearchbox", "com.google.android.googlequicksearchbox.SearchActivity"}
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.entrypoint.OmnientEntrypointActivity"}
         };
         for (String[] t : googleTargets) {
             try {
@@ -217,13 +201,20 @@ public final class AppRepository {
             } catch (Exception ignored) {}
         }
 
-        // 4) Fallback voice/search actions
-        try {
-            Intent i = new Intent("com.google.android.googlequicksearchbox.action.VOICE_SEARCH");
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            ctx.startActivity(i);
-            return true;
-        } catch (Exception ignored) {}
+        // 3) System assistant hook
+        Intent[] system = {
+                new Intent(Intent.ACTION_SEARCH_LONG_PRESS),
+                new Intent(Intent.ACTION_ASSIST),
+                new Intent(Intent.ACTION_VOICE_COMMAND)
+        };
+        for (Intent f : system) {
+            try {
+                Intent i = new Intent(f);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                ctx.startActivity(i);
+                return true;
+            } catch (Exception ignored) {}
+        }
 
         return false;
     }
