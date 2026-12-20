@@ -179,6 +179,15 @@ public class MainActivity extends Activity {
         LinearLayout rowAi = makeSwitchRow("길게 눌러 서클앤서치 실행",
                 "핸들을 길게 누르면 서클앤서치/기본 어시스턴트 또는 제조사 스마트 셀렉트를 실행합니다.", aiSwitch);
         settingsCard.addView(rowAi);
+        settingsCard.addView(Ui.divider(this));
+
+        TextView[] outAi = new TextView[1];
+        LinearLayout rowAiTest = makeClickableRow("서클앤서치 테스트", "눌러서 바로 실행해 보기", v -> {
+            String reason = AppRepository.launchCircleToSearchWithReason(this);
+            if (reason == null) Toast.makeText(this, "실행 가능한 서클앤서치/어시스턴트를 찾지 못했습니다.", Toast.LENGTH_SHORT).show();
+            else Toast.makeText(this, "실행: " + reason, Toast.LENGTH_SHORT).show();
+        }, outAi);
+        settingsCard.addView(rowAiTest);
 
         addCard(content, settingsCard);
 

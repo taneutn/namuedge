@@ -181,15 +181,21 @@ public final class AppRepository {
     }
 
     public static boolean launchCircleToSearch(Context ctx) {
+        return launchCircleToSearchWithReason(ctx) != null;
+    }
+
+    public static String launchCircleToSearchWithReason(Context ctx) {
         // 1) Manufacturer / known Circle to Search or AI select packages
-        if (launchAiSelect(ctx)) return true;
+        String pkg = launchAiSelectWithReason(ctx);
+        if (pkg != null) return pkg;
 
         // 2) Google Circle to Search / Lens specific surfaces
         String[][] googleTargets = {
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.screenshot.ScreenshotActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.entrypoint.OmnientEntrypointActivity"},
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.lens.LensExportedActivity"},
-                {"com.google.android.apps.search.lens", "com.google.android.apps.search.lens.MainActivity"},
-                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.entrypoint.OmnientEntrypointActivity"}
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.lens.LensActivity"},
+                {"com.google.android.apps.search.lens", "com.google.android.apps.search.lens.MainActivity"}
         };
         for (String[] t : googleTargets) {
             try {
@@ -197,7 +203,7 @@ public final class AppRepository {
                 i.setComponent(new ComponentName(t[0], t[1]));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 ctx.startActivity(i);
-                return true;
+                return t[0] + "/" + t[1].substring(t[1].lastIndexOf('.') + 1);
             } catch (Exception ignored) {}
         }
 
@@ -212,14 +218,18 @@ public final class AppRepository {
                 Intent i = new Intent(f);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 ctx.startActivity(i);
-                return true;
+                return f.getAction();
             } catch (Exception ignored) {}
         }
 
-        return false;
+        return null;
     }
 
     public static boolean launchAiSelect(Context ctx) {
+        return launchAiSelectWithReason(ctx) != null;
+    }
+
+    public static String launchAiSelectWithReason(Context ctx) {
         PackageManager pm = ctx.getPackageManager();
         String[] packages = {
                 "com.samsung.android.app.smartselect",
@@ -233,7 +243,10 @@ public final class AppRepository {
                 "com.lenovo.ai",
                 "com.lenovo.vision",
                 "com.lenovo.lsf.device",
-                "com.zui.uiengine"
+                "com.zui.uiengine",
+                "com.lenovo.screenshot",
+                "com.zui.screenshot",
+                "com.lenovo.menu_assistant"
         };
         for (String pkg : packages) {
             try {
@@ -241,7 +254,7 @@ public final class AppRepository {
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     ctx.startActivity(launch);
-                    return true;
+                    return pkg;
                 }
             } catch (Exception ignored) {}
         }
@@ -252,10 +265,10 @@ public final class AppRepository {
                     || label.contains("ai select") || label.contains("ai 셀렉트") || label.contains("스마트 셀렉트")
                     || label.contains("smart select") || pkg.contains("smartselect") || pkg.contains("aiselect")
                     || pkg.contains("circle")) {
-                if (launch(ctx, e)) return true;
+                if (launch(ctx, e)) return e.packageName;
             }
         }
-        return false;
+        return null;
     }
 
     public static String appLabel(Context ctx, String pkg) {
