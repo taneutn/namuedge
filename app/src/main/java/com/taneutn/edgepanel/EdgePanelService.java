@@ -188,12 +188,14 @@ public class EdgePanelService extends Service {
         int color = Prefs.getHandleColor(this);
         int transparency = Prefs.getHandleTransparency(this);
         float widthDp = Prefs.getHandleWidthDp(this);
+        int borderColor = Prefs.getHandleBorderColor(this);
+        float borderWidthDp = Prefs.getHandleBorderWidthDp(this);
         int handleW = Ui.dp(this, 36);
         int baseH = Ui.dp(this, 64);
         int handleH = Math.max(Ui.dp(this, 40), Math.round(baseH * Prefs.getHandleSize(this)));
 
         if (handleView != null && handleParams != null && handleHeightPx == handleH && handleRight == right) {
-            handleView.setState(right, color, transparency, widthDp);
+            handleView.setState(right, color, transparency, widthDp, borderColor, borderWidthDp);
             handleParams.x = right ? screenW - handleW : 0;
             int minY = Ui.dp(this, 28);
             int maxY = Math.max(minY, screenH - handleH - Ui.dp(this, 28));
@@ -208,7 +210,7 @@ public class EdgePanelService extends Service {
 
         removeHandle();
         HandleView hv = new HandleView(this);
-        hv.setState(right, color, transparency, widthDp);
+        hv.setState(right, color, transparency, widthDp, borderColor, borderWidthDp);
         hv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyGesturePriority(v));
         hv.setListener(new HandleView.Listener() {
             @Override public void onHandleSwipeStart() { showPanel(); }

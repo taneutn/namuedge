@@ -26,6 +26,8 @@ public class HandleView extends View {
     private int handleColor = Prefs.DEFAULT_HANDLE_COLOR;
     private int transparency = 15;
     private float widthDp = 8f;
+    private int borderColor = Prefs.DEFAULT_BORDER_COLOR;
+    private float borderWidthDp = 0f;
     private Listener listener;
 
     private int windowY;
@@ -59,11 +61,14 @@ public class HandleView extends View {
 
     public void setListener(Listener l) { listener = l; }
 
-    public void setState(boolean rightSide, int color, int transparency, float widthDp) {
+    public void setState(boolean rightSide, int color, int transparency, float widthDp,
+                         int borderColor, float borderWidthDp) {
         this.rightSide = rightSide;
         this.handleColor = color;
         this.transparency = Math.max(0, Math.min(90, transparency));
         this.widthDp = Math.max(4f, Math.min(16f, widthDp));
+        this.borderColor = borderColor | 0xFF000000;
+        this.borderWidthDp = Math.max(0f, Math.min(6f, borderWidthDp));
         invalidate();
     }
 
@@ -84,11 +89,23 @@ public class HandleView extends View {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Ui.blend(handleColor, alpha));
         canvas.drawRoundRect(bar, barW / 2f, barW / 2f, paint);
+        float bw = 0f;
+        if (borderWidthDp > 0f) {
+            bw = Math.min(Ui.dp(c, borderWidthDp), barW / 2f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(bw);
+            paint.setColor(Ui.blend(borderColor, alpha));
+            RectF strokeRect = new RectF(bar.left + bw / 2f, bar.top + bw / 2f, bar.right - bw / 2f, bar.bottom - bw / 2f);
+            canvas.drawRoundRect(strokeRect, barW / 2f, barW / 2f, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
         paint.setColor(Ui.blend(0xFFFFFF, Math.round(alpha * 0.4f)));
-        float hiW = Math.max(1f, barW * 0.28f);
+        float hiW = Math.max(1f, barW * 0.28f - bw * 0.3f);
         float hiLeft = rightSide ? (right - barW * 0.62f) : (left + barW * 0.34f);
-        RectF hi = new RectF(hiLeft, insetV + Ui.dp(c, 10), hiLeft + hiW, h - insetV - Ui.dp(c, 10));
-        canvas.drawRoundRect(hi, hiW / 2f, hiW / 2f, paint);
+        RectF hi = new RectF(hiLeft, insetV + Ui.dp(c, 10) + bw, hiLeft + hiW, h - insetV - Ui.dp(c, 10) - bw);
+        if (hi.bottom > hi.top) {
+            canvas.drawRoundRect(hi, hiW / 2f, hiW / 2f, paint);
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")

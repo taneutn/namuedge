@@ -12,6 +12,8 @@ public class HandlePreviewView extends View {
     private int handleColor = Prefs.DEFAULT_HANDLE_COLOR;
     private int transparency = 15;
     private float widthDp = 8f;
+    private int borderColor = Prefs.DEFAULT_BORDER_COLOR;
+    private float borderWidthDp = 0f;
 
     private static final int[] DOTS = {
             0xFFD0380F, 0xFFFF8A66, 0xFF8FD6A5, 0xFF4C9BFF,
@@ -23,11 +25,14 @@ public class HandlePreviewView extends View {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     }
 
-    public void setState(boolean rightSide, int handleColor, int transparency, float widthDp) {
+    public void setState(boolean rightSide, int handleColor, int transparency, float widthDp,
+                         int borderColor, float borderWidthDp) {
         this.rightSide = rightSide;
         this.handleColor = handleColor;
         this.transparency = Math.max(0, Math.min(90, transparency));
         this.widthDp = Math.max(4f, Math.min(16f, widthDp));
+        this.borderColor = borderColor | 0xFF000000;
+        this.borderWidthDp = Math.max(0f, Math.min(6f, borderWidthDp));
         invalidate();
     }
 
@@ -71,12 +76,23 @@ public class HandlePreviewView extends View {
         barLeft = Math.max(2, Math.min(w - barW - 2, barLeft));
         RectF bar = new RectF(barLeft, card.centerY() - barH / 2f, barLeft + barW, card.centerY() + barH / 2f);
         int alpha = Math.round(255f * (100 - transparency) / 100f);
+        paint.setStyle(Paint.Style.FILL);
         paint.setColor(Ui.blend(handleColor, alpha));
         canvas.drawRoundRect(bar, barW / 2f, barW / 2f, paint);
+        if (borderWidthDp > 0f) {
+            float bw = Math.min(Ui.dp(c, Math.max(1f, borderWidthDp * 0.75f)), bar.width() / 2f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(bw);
+            paint.setColor(Ui.blend(borderColor, alpha));
+            RectF strokeRect = new RectF(bar.left + bw / 2f, bar.top + bw / 2f, bar.right - bw / 2f, bar.bottom - bw / 2f);
+            canvas.drawRoundRect(strokeRect, barW / 2f, barW / 2f, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
         paint.setColor(Ui.blend(0xFFFFFF, Math.round(alpha * 0.4f)));
-        float hiW = barW * 0.28f;
+        float hiPad = Math.min(barW * 0.3f, Ui.dp(c, borderWidthDp * 0.75f));
+        float hiW = Math.max(1f, barW * 0.28f - hiPad * 0.4f);
         float hiLeft = rightSide ? (bar.right - barW * 0.62f) : (bar.left + barW * 0.34f);
-        RectF hi = new RectF(hiLeft, bar.top + barH * 0.16f, hiLeft + hiW, bar.bottom - barH * 0.16f);
+        RectF hi = new RectF(hiLeft, bar.top + barH * 0.16f + hiPad, hiLeft + hiW, bar.bottom - barH * 0.16f - hiPad);
         canvas.drawRoundRect(hi, hiW / 2f, hiW / 2f, paint);
     }
 }

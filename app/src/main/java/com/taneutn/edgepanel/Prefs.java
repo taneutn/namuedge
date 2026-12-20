@@ -20,6 +20,8 @@ public final class Prefs {
     public static final String KEY_HANDLE_COLOR = "handle_color";
     public static final String KEY_HANDLE_TRANSPARENCY = "handle_transparency";
     public static final String KEY_HANDLE_WIDTH = "handle_width_dp";
+    public static final String KEY_HANDLE_BORDER_COLOR = "handle_border_color";
+    public static final String KEY_HANDLE_BORDER_WIDTH = "handle_border_width_dp";
     public static final String KEY_HANDLE_SIZE = "handle_size";
     public static final String KEY_GESTURE_PRIORITY = "gesture_priority";
     public static final String KEY_SCREEN_MODE = "screen_mode";
@@ -86,6 +88,20 @@ public final class Prefs {
 
     public static float getHandleWidthDp(Context c) { return clamp(sp(c).getFloat(KEY_HANDLE_WIDTH, 8f), 4f, 16f); }
     public static void setHandleWidthDp(Context c, float v) { sp(c).edit().putFloat(KEY_HANDLE_WIDTH, clamp(v, 4f, 16f)).apply(); }
+
+    public static final int DEFAULT_BORDER_COLOR = 0xFFFFFFFF;
+    public static int getHandleBorderColor(Context c) {
+        return sp(c).getInt(KEY_HANDLE_BORDER_COLOR, DEFAULT_BORDER_COLOR) | 0xFF000000;
+    }
+    public static void setHandleBorderColor(Context c, int color) {
+        sp(c).edit().putInt(KEY_HANDLE_BORDER_COLOR, color & 0x00FFFFFF).apply();
+    }
+    public static float getHandleBorderWidthDp(Context c) {
+        return clamp(sp(c).getFloat(KEY_HANDLE_BORDER_WIDTH, 0f), 0f, 6f);
+    }
+    public static void setHandleBorderWidthDp(Context c, float v) {
+        sp(c).edit().putFloat(KEY_HANDLE_BORDER_WIDTH, clamp(v, 0f, 6f)).apply();
+    }
 
     public static float getHandleSize(Context c) { return clamp(sp(c).getFloat(KEY_HANDLE_SIZE, 1.0f), 0.75f, 1.5f); }
     public static void setHandleSize(Context c, float v) { sp(c).edit().putFloat(KEY_HANDLE_SIZE, clamp(v, 0.75f, 1.5f)).apply(); }

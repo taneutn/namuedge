@@ -272,7 +272,8 @@ public class MainActivity extends Activity {
     private void refreshPreview() {
         if (previewView != null) {
             previewView.setState(Prefs.isRightSide(this), Prefs.getHandleColor(this),
-                    Prefs.getHandleTransparency(this), Prefs.getHandleWidthDp(this));
+                    Prefs.getHandleTransparency(this), Prefs.getHandleWidthDp(this),
+                    Prefs.getHandleBorderColor(this), Prefs.getHandleBorderWidthDp(this));
         }
     }
 
@@ -470,6 +471,7 @@ public class MainActivity extends Activity {
     private void showHandleDialog() {
         final boolean[] right = { Prefs.isRightSide(this) };
         final int[] color = { Prefs.getHandleColor(this) & 0x00FFFFFF };
+        final int[] borderColor = { Prefs.getHandleBorderColor(this) & 0x00FFFFFF };
 
         LinearLayout box = Ui.vertical(this);
         int p = Ui.dp(this, 22);
@@ -630,6 +632,47 @@ public class MainActivity extends Activity {
         wlp.bottomMargin = Ui.dp(this, 8);
         box.addView(widthBar, wlp);
 
+        // Border color
+        LinearLayout borderColorRow = Ui.horizontal(this);
+        borderColorRow.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+        borderColorRow.addView(Ui.text(this, "핸들 테두리 색상", 13f, Ui.TEXT_SUB, true),
+                new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        final View borderSwatch = new View(this);
+        borderSwatch.setBackground(Ui.circle(0xFF000000 | borderColor[0], this));
+        borderColorRow.addView(borderSwatch, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+        TextView borderColorBtn = Ui.pillButton(this, "색상 지정", Ui.CARD_2, Ui.TEXT);
+        LinearLayout.LayoutParams bcblp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        bcblp.leftMargin = Ui.dp(this, 10);
+        borderColorRow.addView(borderColorBtn, bcblp);
+        borderColorBtn.setOnClickListener(v -> showCustomColorDialog(borderColor[0], newColor -> {
+            borderColor[0] = newColor & 0x00FFFFFF;
+            Prefs.setHandleBorderColor(MainActivity.this, borderColor[0]);
+            borderSwatch.setBackground(Ui.circle(0xFF000000 | borderColor[0], MainActivity.this));
+            refreshPreview();
+        }));
+        box.addView(borderColorRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        // Border thickness
+        box.addView(valueHeader("핸들 테두리 두께", Ui.text(this, String.format(java.util.Locale.US, "%.1f dp", Prefs.getHandleBorderWidthDp(this)), 13f, Ui.ACCENT, true)));
+        final TextView borderWidthValue = (TextView) ((LinearLayout) box.getChildAt(box.getChildCount() - 1)).getChildAt(1);
+        SeekBar borderWidthBar = accentSeekBar(60, Math.round(Prefs.getHandleBorderWidthDp(this) * 10f));
+        borderWidthBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    float dp = progress / 10f;
+                    Prefs.setHandleBorderWidthDp(MainActivity.this, dp);
+                    borderWidthValue.setText(String.format(java.util.Locale.US, "%.1f dp", dp));
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams bwrLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        bwrLp.topMargin = Ui.dp(this, 2);
+        bwrLp.bottomMargin = Ui.dp(this, 8);
+        box.addView(borderWidthBar, bwrLp);
+
         // Gesture priority
         box.addView(Ui.divider(this));
         LinearLayout gestureTop = Ui.horizontal(this);
@@ -702,9 +745,7 @@ public class MainActivity extends Activity {
             current[0] = Color.HSVToColor(new float[]{ hsvInt[0], hsvInt[1] / 100f, hsvInt[2] / 100f }) & 0x00FFFFFF;
             swatch.setBackground(Ui.rounded(0xFF000000 | current[0], 22f, this));
             hexView.setText(String.format(java.util.Locale.US, "#%06X", current[0]));
-            Prefs.setHandleColor(MainActivity.this, current[0]);
             onChanged.accept(current[0]);
-            refreshPreview();
         };
 
         box.addView(valueHeader("색상 (Hue)", Ui.text(this, hsvInt[0] + "°", 13f, Ui.ACCENT, true)));
@@ -760,17 +801,11 @@ public class MainActivity extends Activity {
                 .setView(box)
                 .setNegativeButton("취소", (dialog, which) -> {
                     current[0] = original;
-                    Prefs.setHandleColor(MainActivity.this, original);
                     onChanged.accept(original);
-                    refreshPreview();
                 })
                 .setPositiveButton("완료", null)
                 .create();
-        d.setOnCancelListener(dialog -> {
-            Prefs.setHandleColor(MainActivity.this, original);
-            onChanged.accept(original);
-            refreshPreview();
-        });
+        d.setOnCancelListener(dialog -> onChanged.accept(original));
         d.setOnShowListener(x -> tintDialogButtons(d));
         d.show();
     }
