@@ -727,14 +727,14 @@ public class PanelView extends FrameLayout {
     private void showEditOverlayImpl() {
         hideEditOverlay();
         editOverlay = new FrameLayout(ctx);
-        editOverlay.setBackgroundColor(Color.argb(102, 240, 242, 245));
+        editOverlay.setBackgroundColor(0xE6101116);
 
         LinearLayout root = Ui.horizontal(ctx);
         root.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16));
         root.setGravity(Gravity.CENTER);
 
         LinearLayout leftCard = Ui.vertical(ctx);
-        leftCard.setBackground(Ui.rounded(0xE6FFFFFF, 20f, ctx));
+        leftCard.setBackground(Ui.rounded(0x00000000, 20f, ctx));
         leftCard.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10));
         leftCard.setElevation(Ui.dp(ctx, 8));
 
@@ -760,6 +760,8 @@ public class PanelView extends FrameLayout {
         search.setHint("앱 검색");
         search.setSingleLine(true);
         search.setBackground(null);
+        search.setTextColor(0xFF101116);
+        search.setHintTextColor(0xFF777985);
         search.setPadding(0, 0, 0, 0);
         searchContainer.addView(search, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
@@ -798,12 +800,12 @@ public class PanelView extends FrameLayout {
         int leftWidthDp = (screenWdp - 36) / 2;
         int iconDp = (int) Prefs.getIconSizeDp(ctx);
         int colSpacing = Ui.dp(ctx, 8);
-        int cols = Math.max(1, (leftWidthDp - Ui.dp(ctx, 20)) / (iconDp + Ui.dp(ctx, 12)));
+        int cols = Math.max(1, (leftWidthDp - 20) / (iconDp + 12));
         if (cols > 6) cols = 6;
         final int gridCols = cols;
 
         LinearLayout rightCard = Ui.vertical(ctx);
-        rightCard.setBackground(Ui.rounded(0xE6FFFFFF, 20f, ctx));
+        rightCard.setBackground(Ui.rounded(0xCC3A3F42, 24f, ctx));
         rightCard.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10));
         rightCard.setElevation(Ui.dp(ctx, 8));
 
