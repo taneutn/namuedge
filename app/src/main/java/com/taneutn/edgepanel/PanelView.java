@@ -631,7 +631,7 @@ public class PanelView extends FrameLayout {
         dragSourceView = view;
         view.setAlpha(0.35f);
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        ClipData data = ClipData.newPlainText("namuedge-app", entry.packageName == null ? "" : entry.packageName);
+        ClipData data = ClipData.newRawUri("namuedge-app", android.net.Uri.parse("content://com.taneutn.edgepanel.item/app"));
         View.DragShadowBuilder shadow = new View.DragShadowBuilder(view);
         view.startDragAndDrop(data, shadow, null, 0);
     }
@@ -1078,7 +1078,7 @@ public class PanelView extends FrameLayout {
             editDragFrom = index;
             item.setAlpha(0.35f);
             item.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            ClipData data = ClipData.newPlainText("namuedge-edit", entry.packageName == null ? "" : entry.packageName);
+            ClipData data = ClipData.newRawUri("namuedge-edit", android.net.Uri.parse("content://com.taneutn.edgepanel.item/edit"));
             item.startDragAndDrop(data, new View.DragShadowBuilder(item), null, 0);
             return true;
         });
