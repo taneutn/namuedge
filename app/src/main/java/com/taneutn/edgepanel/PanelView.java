@@ -93,6 +93,8 @@ public class PanelView extends FrameLayout {
     private boolean showAllApps;
     private final Set<String> workingFavorites = new LinkedHashSet<>();
     private FrameLayout editOverlay;
+    private int editDragFrom = -1;
+    private View editDragHover;
 
     // Drag-to-reorder state
     private int dragFromIndex = -1;
@@ -803,16 +805,20 @@ public class PanelView extends FrameLayout {
 
         // grid columns based on left width
         int screenWdp = (int) (ctx.getResources().getDisplayMetrics().widthPixels / ctx.getResources().getDisplayMetrics().density);
-        int leftWidthDp = (int) ((screenWdp - 36) * 1.6f / 2.6f);
+        int panelWidthDp = (int) (panelWidthPx / ctx.getResources().getDisplayMetrics().density);
+        int leftWidthDp = screenWdp - 36 - panelWidthDp;
         int iconDp = (int) Prefs.getIconSizeDp(ctx);
         int cols = Math.max(1, (leftWidthDp - 20) / (iconDp + 12));
         if (cols > 6) cols = 6;
         final int gridCols = cols;
 
         LinearLayout rightCard = Ui.vertical(ctx);
-        rightCard.setBackground(Ui.rounded(0xCC3A3F42, 28f, ctx));
-        rightCard.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 14), Ui.dp(ctx, 12), Ui.dp(ctx, 14));
-        rightCard.setElevation(Ui.dp(ctx, 10));
+        GradientDrawable rightBg = Ui.rounded(Ui.PANEL_CARD, 28f, ctx);
+        rightBg.setStroke(Ui.dp(ctx, 1), 0x33FFFFFF);
+        rightCard.setBackground(rightBg);
+        rightCard.setClipToOutline(true);
+        rightCard.setPadding(Ui.dp(ctx, 8), Ui.dp(ctx, 12), Ui.dp(ctx, 8), Ui.dp(ctx, 6));
+        rightCard.setElevation(Ui.dp(ctx, 14));
 
         ScrollView rightScroll = makeScroll();
         LinearLayout rightList = Ui.vertical(ctx);
@@ -822,7 +828,7 @@ public class PanelView extends FrameLayout {
         LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.6f);
         leftLp.setMargins(Ui.dp(ctx, 4), 0, Ui.dp(ctx, 6), 0);
         root.addView(leftCard, leftLp);
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.0f);
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(panelWidthPx, LayoutParams.MATCH_PARENT);
         rightLp.setMargins(Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 4), Ui.dp(ctx, 8));
         root.addView(rightCard, rightLp);
 
@@ -848,12 +854,13 @@ public class PanelView extends FrameLayout {
                 rightList.addView(row, rlp);
                 for (int j = 0; j < rightCols; j++) {
                     if (i + j < selected.size()) {
-                        row.addView(makeEditGridCell(selected.get(i + j), false, rebuildHolder[0]),
+                        row.addView(makeEditPanelCell(selected.get(i + j), i + j, rebuildHolder[0]),
                                 new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
                     } else {
                         row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
                     }
                 }
+                if (rightCols == 2 && i == 0 && selected.size() > 2) addDottedDivider(rightList);
             }
             List<AppRepository.AppEntry> avail = new ArrayList<>();
             for (AppRepository.AppEntry entry : AppRepository.load(ctx)) {
@@ -983,6 +990,105 @@ public class PanelView extends FrameLayout {
             rebuild.run();
         });
         return cell;
+    }
+    private View makeEditPanelCell(AppRepository.AppEntry entry, int index, Runnable rebuild) {
+        LinearLayout item = Ui.vertical(ctx);
+        item.setGravity(Gravity.CENTER);
+        item.setPadding(Ui.dp(ctx, 1), Ui.dp(ctx, 3), Ui.dp(ctx, 1), Ui.dp(ctx, 3));
+        item.setBackground(Ui.clickable(0x00000000, 18f, ctx));
+        item.setClickable(true);
+        item.setLongClickable(true);
+
+        int iconSize = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
+        FrameLayout iconBox = new FrameLayout(ctx);
+        if (entry.icon != null) {
+            ImageView iv = new ImageView(ctx);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(entry.icon);
+            iconBox.addView(iv, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        } else {
+            TextView fb = Ui.text(ctx, entry.label == null || entry.label.isEmpty() ? "?" : entry.label.substring(0, 1), 21f, Color.WHITE, true);
+            fb.setGravity(Gravity.CENTER);
+            fb.setBackground(Ui.rounded(Ui.ACCENT, 15f, ctx));
+            iconBox.addView(fb, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
+        TextView badge = Ui.text(ctx, "−", 12f, Color.WHITE, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setBackground(Ui.circle(0xFFE53935, ctx));
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(Ui.dp(ctx, 20), Ui.dp(ctx, 20));
+        blp.gravity = Gravity.TOP | Gravity.START;
+        badge.setOnClickListener(v -> {
+            workingFavorites.remove(entry.packageName);
+            rebuild.run();
+        });
+        iconBox.addView(badge, blp);
+        item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
+
+        TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 11f, Ui.TEXT, false);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(1);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        llp.topMargin = Ui.dp(ctx, 4);
+        llp.leftMargin = Ui.dp(ctx, 1);
+        llp.rightMargin = Ui.dp(ctx, 1);
+        item.addView(label, llp);
+
+        item.setOnClickListener(v -> {
+            workingFavorites.remove(entry.packageName);
+            rebuild.run();
+        });
+        item.setOnLongClickListener(v -> {
+            editDragFrom = index;
+            item.setAlpha(0.35f);
+            item.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            ClipData data = ClipData.newPlainText("namuedge-edit", entry.packageName == null ? "" : entry.packageName);
+            item.startDragAndDrop(data, new View.DragShadowBuilder(item), null, 0);
+            return true;
+        });
+        item.setOnDragListener((v, event) -> {
+            switch (event.getAction()) {
+                case DragEvent.ACTION_DRAG_STARTED:
+                    return editDragFrom >= 0;
+                case DragEvent.ACTION_DRAG_ENTERED:
+                    if (editDragFrom >= 0 && index != editDragFrom) {
+                        editDragHover = item;
+                        item.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
+                    }
+                    return true;
+                case DragEvent.ACTION_DRAG_EXITED:
+                    item.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                    return true;
+                case DragEvent.ACTION_DROP:
+                    int from = editDragFrom;
+                    resetEditDrag();
+                    if (from >= 0 && from != index) reorderWorkingFavorites(from, index, rebuild);
+                    return true;
+                case DragEvent.ACTION_DRAG_ENDED:
+                    resetEditDrag();
+                    return true;
+            }
+            return true;
+        });
+        return item;
+    }
+
+    private void resetEditDrag() {
+        editDragFrom = -1;
+        if (editDragHover != null) {
+            editDragHover.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            editDragHover = null;
+        }
+    }
+
+    private void reorderWorkingFavorites(int from, int to, Runnable rebuild) {
+        List<String> list = new ArrayList<>(workingFavorites);
+        if (from < 0 || to < 0 || from >= list.size() || to >= list.size()) return;
+        String moved = list.remove(from);
+        list.add(to, moved);
+        workingFavorites.clear();
+        workingFavorites.addAll(list);
+        rebuild.run();
     }
     private int lerpColor(int c1, int c2, float t) {
         int a1 = (c1 >> 24) & 0xFF, r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
