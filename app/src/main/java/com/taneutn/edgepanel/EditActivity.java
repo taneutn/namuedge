@@ -50,8 +50,8 @@ public class EditActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(0xFF101116);
-        getWindow().setNavigationBarColor(0xFF101116);
+        getWindow().setStatusBarColor(0xFF000000);
+        getWindow().setNavigationBarColor(0xFF000000);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
         }
@@ -69,7 +69,7 @@ public class EditActivity extends Activity {
     private View buildRoot() {
         FrameLayout root = new FrameLayout(this);
         rootView = root;
-        root.setBackgroundColor(0xFF101116);
+        root.setBackgroundColor(0xFF000000);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -88,7 +88,7 @@ public class EditActivity extends Activity {
 
         LinearLayout header = Ui.horizontal(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = Ui.text(this, "앱", 22f, Ui.TEXT, true);
+        TextView title = Ui.text(this, "앱", 24f, Ui.TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView done = Ui.pillButton(this, "완료", Ui.ACCENT, Color.WHITE);
         Ui.springy(done);
@@ -145,11 +145,11 @@ public class EditActivity extends Activity {
         int leftWidthDp = screenWdp - 24 - 10 - panelWidthDp - 20 - 6;
         int iconDp = (int) Prefs.getIconSizeDp(this);
         gridCols = Math.max(1, (leftWidthDp - 20) / (iconDp + 22));
-        if (gridCols > 7) gridCols = 7;
+        if (gridCols > 5) gridCols = 5;
 
         LinearLayout right = Ui.vertical(this);
-        GradientDrawable rightBg = Ui.rounded(Ui.PANEL_CARD, 28f, this);
-        rightBg.setStroke(Ui.dp(this, 1), 0x33FFFFFF);
+        GradientDrawable rightBg = Ui.rounded(0xE62A2C2E, 28f, this);
+        rightBg.setStroke(Ui.dp(this, 1), 0x22FFFFFF);
         right.setBackground(rightBg);
         right.setClipToOutline(true);
         right.setPadding(Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 6));
@@ -218,14 +218,20 @@ public class EditActivity extends Activity {
             if (!query.isEmpty() && (e.label == null || !e.label.toLowerCase().contains(query))) continue;
             avail.add(e);
         }
+        TextView allHeader = Ui.text(this, "모든 앱", 18f, Ui.TEXT, true);
+        LinearLayout.LayoutParams ahlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ahlp.topMargin = Ui.dp(this, 8);
+        ahlp.bottomMargin = Ui.dp(this, 12);
+        ahlp.leftMargin = Ui.dp(this, 4);
+        leftList.addView(allHeader, ahlp);
         for (int i = 0; i < avail.size(); i += gridCols) {
             LinearLayout row = Ui.horizontal(this);
             row.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rlp.bottomMargin = Ui.dp(this, 6);
-            leftList.addView(row, rlp);
-            int cellH = Ui.dp(this, Prefs.getIconSizeDp(this) + 38);
+            int cellH = Ui.dp(this, Prefs.getIconSizeDp(this) + 54);
             rlp.height = cellH;
+            leftList.addView(row, rlp);
             for (int j = 0; j < gridCols; j++) {
                 if (i + j < avail.size()) {
                     row.addView(makeLeftCell(avail.get(i + j)), new LinearLayout.LayoutParams(0, cellH, 1f));
@@ -244,12 +250,11 @@ public class EditActivity extends Activity {
     }
 
     private void addDivider(LinearLayout parent) {
-        View line = new View(this);
-        line.setBackgroundColor(0x33FFFFFF);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 1));
+        DottedLineView line = new DottedLineView(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 10));
         lp.leftMargin = Ui.dp(this, 4);
         lp.rightMargin = Ui.dp(this, 4);
-        lp.bottomMargin = Ui.dp(this, 8);
+        lp.bottomMargin = Ui.dp(this, 6);
         parent.addView(line, lp);
     }
 
@@ -264,8 +269,8 @@ public class EditActivity extends Activity {
         addIcon(iconBox, entry, iconSize);
         cell.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
         TextView label = Ui.text(this, entry.label == null ? "" : entry.label, 12.5f, Ui.TEXT, false);
-        label.setGravity(Gravity.CENTER);
-        label.setMaxLines(1);
+        label.setGravity(Gravity.CENTER_HORIZONTAL);
+        label.setMaxLines(2);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), 0);
         cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -299,12 +304,12 @@ public class EditActivity extends Activity {
         });
         iconBox.addView(badge, blp);
         item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
-        TextView label = Ui.text(this, entry.label == null ? "" : entry.label, 11f, Ui.TEXT, false);
+        TextView label = Ui.text(this, entry.label == null ? "" : entry.label, 12.5f, Ui.TEXT, false);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = Ui.dp(this, 4);
+        llp.topMargin = Ui.dp(this, 5);
         item.addView(label, llp);
 
         final boolean[] dragging = {false};
