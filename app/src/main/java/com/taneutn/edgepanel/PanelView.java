@@ -132,6 +132,7 @@ public class PanelView extends FrameLayout {
     private static final String TAG_GRID_ROW = "namuedge-grid-row";
     private ValueAnimator panelAnimator;
     private float panelProgress = 0f;
+    private LinearLayout.LayoutParams contentHostLp;
 
     public PanelView(Context context, boolean rightSide, Callback callback) {
         super(context);
@@ -163,7 +164,7 @@ public class PanelView extends FrameLayout {
         card.setClipToOutline(true);
         card.setElevation(Ui.dp(ctx, 14));
         card.setClickable(true);
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(panelWidthPx, LayoutParams.MATCH_PARENT);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(panelWidthPx, LayoutParams.WRAP_CONTENT);
         cardEdgeMargin = Ui.dp(ctx, 8);
         cardVerticalMargin = Ui.dp(ctx, 18) + Math.round(screenH * 0.0815f);
         clp.setMargins(cardEdgeMargin, cardVerticalMargin, cardEdgeMargin, cardVerticalMargin);
@@ -182,11 +183,11 @@ public class PanelView extends FrameLayout {
         LinearLayout cardContent = new LinearLayout(ctx);
         cardContent.setOrientation(LinearLayout.VERTICAL);
         cardContent.setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 2));
-        card.addView(cardContent, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        card.addView(cardContent, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         contentHost = new FrameLayout(ctx);
-        LinearLayout.LayoutParams hostLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
-        cardContent.addView(contentHost, hostLp);
+        contentHostLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(ctx, 200));
+        cardContent.addView(contentHost, contentHostLp);
 
         dotsRow = new LinearLayout(ctx);
         dotsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -386,6 +387,22 @@ public class PanelView extends FrameLayout {
         return icon;
     }
 
+    private void setContentHeightPx(int px) {
+        if (contentHostLp == null) return;
+        int h = Math.max(Ui.dp(ctx, 80), px);
+        if (contentHostLp.height == h && contentHostLp.weight == 0f) return;
+        contentHostLp.height = h;
+        contentHostLp.weight = 0f;
+        contentHost.setLayoutParams(contentHostLp);
+        View parent = (View) card.getParent();
+        if (parent != null) parent.requestLayout();
+        card.requestLayout();
+    }
+
+    private int maxRowsContentHeight() {
+        int rows = Prefs.getAppRows(ctx);
+        return rows * gridRowHeightPx() + Ui.dp(ctx, 14) + Ui.dp(ctx, 12);
+    }
     private int gridRowHeightPx() {
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int topInset = insetsApplied ? safeTopPx : systemDimenPx("status_bar_height", Ui.dp(ctx, 24));
@@ -401,6 +418,7 @@ public class PanelView extends FrameLayout {
     private void buildCurrentPage() {
         cancelMusicTick();
         contentHost.removeAllViews();
+        setContentHeightPx(maxRowsContentHeight());
         currentController = null;
         musicProgress = null;
         musicTimeCur = null;
@@ -449,8 +467,11 @@ public class PanelView extends FrameLayout {
         sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         root.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
-        List<AppRepository.AppEntry> apps = showAllApps ? AppRepository.load(ctx) : AppRepository.getFavorites(ctx);
-        if (apps.isEmpty()) {
+        List<AppRepository.AppEntry> apps = showAllApps ? AppRepository.load(ctx) : AppRepository.getFavoritesLayout(ctx);
+        int appCount = 0;
+        for (AppRepository.AppEntry e : apps) if (e != null) appCount++;
+        if (appCount == 0) {
+            setContentHeightPx(maxRowsContentHeight());
             TextView empty = Ui.text(ctx, "표시할 앱이 없습니다.\n아래 편집에서 앱을 추가하세요.", 14f, Ui.TEXT_SUB, false);
             empty.setGravity(Gravity.CENTER);
             empty.setLineSpacing(Ui.dp(ctx, 4), 1f);
@@ -461,7 +482,13 @@ public class PanelView extends FrameLayout {
         } else {
             panelDragCells.clear();
             addAppGrid(col, apps);
-            fitRowsToViewport(sv, col, null, (!showAllApps && apps.size() > 2) ? Ui.dp(ctx, 14) : 0);
+            int colsNow = gridColumns();
+            int rowsNeeded = Math.max(1, (apps.size() + colsNow - 1) / colsNow);
+            int maxRows = Prefs.getAppRows(ctx);
+            int showRows = Math.min(rowsNeeded, maxRows);
+            int extra = (!showAllApps && appCount > 2) ? Ui.dp(ctx, 14) : 0;
+            setContentHeightPx(showRows * gridRowHeightPx() + extra + Ui.dp(ctx, 10));
+            fitRowsToViewport(sv, col, null, 0);
         }
 
         LinearLayout bar = Ui.horizontal(ctx);
@@ -493,22 +520,16 @@ public class PanelView extends FrameLayout {
     }
 
     private void fitRowsToViewport(ScrollView sv, LinearLayout col, View header, int extraFixedPx) {
-        sv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int h = b - t;
-            if (h <= 0) return;
-            int fixed = extraFixedPx + Ui.dp(ctx, 4);
-            if (header != null) fixed += header.getHeight() + Ui.dp(ctx, 8);
-            int rowH = Math.max(Ui.dp(ctx, 36), Math.round((h - fixed) / (float) Prefs.getAppRows(ctx)));
-            for (int i = 0; i < col.getChildCount(); i++) {
-                View child = col.getChildAt(i);
-                if (!TAG_GRID_ROW.equals(child.getTag())) continue;
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
-                if (lp != null && lp.height != rowH) {
-                    lp.height = rowH;
-                    child.setLayoutParams(lp);
-                }
+        int rowH = gridRowHeightPx();
+        for (int i = 0; i < col.getChildCount(); i++) {
+            View child = col.getChildAt(i);
+            if (!TAG_GRID_ROW.equals(child.getTag())) continue;
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+            if (lp != null && lp.height != rowH) {
+                lp.height = rowH;
+                child.setLayoutParams(lp);
             }
-        });
+        }
     }
 
     private void addDottedDivider(LinearLayout parent) {
@@ -526,7 +547,8 @@ public class PanelView extends FrameLayout {
         boolean draggable = !showAllApps;
         if (cols == 1) {
             for (int i = 0; i < apps.size(); i++) {
-                View row = makeAppListRow(apps.get(i), i, draggable);
+                AppRepository.AppEntry e = apps.get(i);
+                View row = e == null ? new View(ctx) : makeAppListRow(e, i, draggable);
                 row.setTag(TAG_GRID_ROW);
                 parent.addView(row,
                         new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowH));
@@ -542,8 +564,9 @@ public class PanelView extends FrameLayout {
             rlp.bottomMargin = 0;
             parent.addView(row, rlp);
             for (int j = 0; j < cols; j++) {
-                if (i + j < apps.size()) {
-                    row.addView(makeAppItem(apps.get(i + j), i + j, draggable),
+                AppRepository.AppEntry cellEntry = (i + j < apps.size()) ? apps.get(i + j) : null;
+                if (cellEntry != null) {
+                    row.addView(makeAppItem(cellEntry, i + j, draggable),
                             new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
                 } else {
                     row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
@@ -884,13 +907,15 @@ public class PanelView extends FrameLayout {
     }
 
     private void reorderFavorites(int from, int to) {
-        List<AppRepository.AppEntry> favs = new ArrayList<>(AppRepository.getFavorites(ctx));
+        List<AppRepository.AppEntry> favs = new ArrayList<>(AppRepository.getFavoritesLayout(ctx));
         if (from < 0 || to < 0 || from >= favs.size() || to >= favs.size()) return;
-        AppRepository.AppEntry moved = favs.remove(from);
-        favs.add(to, moved);
-        Set<String> ordered = new LinkedHashSet<>();
-        for (AppRepository.AppEntry e : favs) ordered.add(e.packageName);
-        Prefs.setFavorites(ctx, ordered);
+        AppRepository.AppEntry moved = favs.get(from);
+        if (moved == null) return;
+        favs.set(from, favs.get(to));
+        favs.set(to, moved);
+        List<String> ordered = new ArrayList<>();
+        for (AppRepository.AppEntry e : favs) ordered.add(e == null ? null : e.packageName);
+        Prefs.setFavoritesList(ctx, ordered);
         buildCurrentPage();
     }
 
@@ -1683,6 +1708,8 @@ public class PanelView extends FrameLayout {
 
         List<ToolItem> items = buildToolItems();
         int cols = gridColumns();
+        int toolRows = Math.max(1, Math.min(Prefs.getAppRows(ctx), (items.size() + cols - 1) / cols));
+        setContentHeightPx(toolRows * gridRowHeightPx() + Ui.dp(ctx, 44));
         if (cols == 1) {
             int rowH = gridRowHeightPx();
             for (ToolItem item : items) {

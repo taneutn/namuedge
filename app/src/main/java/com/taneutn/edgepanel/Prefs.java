@@ -33,6 +33,7 @@ public final class Prefs {
     public static final String KEY_LANDSCAPE = "landscape_enabled";
     public static final String KEY_LONGPRESS_AI = "longpress_ai";
     public static final String KEY_FAVORITES = "favorite_packages";
+    public static final String FAVORITES_GAP = "__gap__";
     public static final String KEY_FAVORITES_SET = "favorite_packages_set";
 
     public static final int DEFAULT_HANDLE_COLOR = 0xFF4C9BFF;
@@ -180,7 +181,25 @@ public final class Prefs {
         return out;
     }
     public static java.util.List<String> getFavoritesOrdered(Context c) {
-        return new java.util.ArrayList<>(getFavoritesRaw(c));
+        String s = sp(c).getString(KEY_FAVORITES, "");
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        if (s != null && !s.isEmpty()) {
+            for (String p : s.split(",")) {
+                String t = p.trim();
+                if (!t.isEmpty()) out.add(t);
+            }
+        }
+        return out;
+    }
+    public static void setFavoritesList(Context c, java.util.List<String> list) {
+        StringBuilder sb = new StringBuilder();
+        if (list != null) {
+            for (String p : list) {
+                if (sb.length() > 0) sb.append(',');
+                sb.append(p == null || p.isEmpty() ? FAVORITES_GAP : p.trim());
+            }
+        }
+        sp(c).edit().putString(KEY_FAVORITES, sb.toString()).putBoolean(KEY_FAVORITES_SET, true).apply();
     }
     public static void setFavorites(Context c, Set<String> packages) {
         StringBuilder sb = new StringBuilder();

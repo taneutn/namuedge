@@ -121,17 +121,32 @@ public final class AppRepository {
     }
 
     public static List<AppEntry> getFavorites(Context ctx) {
-        if (!Prefs.isFavoritesSet(ctx)) return defaultFavorites(ctx);
+        List<AppEntry> layout = getFavoritesLayout(ctx);
+        List<AppEntry> out = new ArrayList<>();
+        for (AppEntry e : layout) if (e != null) out.add(e);
+        return out;
+    }
+
+    /** Favorites in panel cell order. null entries are intentional empty cells. */
+    public static List<AppEntry> getFavoritesLayout(Context ctx) {
+        if (!Prefs.isFavoritesSet(ctx)) return new ArrayList<>(defaultFavorites(ctx));
         List<String> order = Prefs.getFavoritesOrdered(ctx);
         List<AppEntry> all = load(ctx);
         List<AppEntry> out = new ArrayList<>();
         for (String pkg : order) {
+            if (pkg == null || pkg.isEmpty() || Prefs.FAVORITES_GAP.equals(pkg)) {
+                out.add(null);
+                continue;
+            }
+            boolean found = false;
             for (AppEntry e : all) {
                 if (e.packageName.equals(pkg)) {
                     out.add(e);
+                    found = true;
                     break;
                 }
             }
+            if (!found) out.add(null);
         }
         return out;
     }

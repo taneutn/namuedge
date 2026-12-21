@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.animation.PathInterpolator;
@@ -26,58 +27,59 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /** One UI 9 style Edge panel edit screen: app drawer on the left, live panel preview on the right. */
 public class EditActivity extends Activity {
 
-    private final Set<String> workingFavorites = new LinkedHashSet<>();
+    /** Favorites in panel cell order; null entries are intentional empty cells. */
+    private final List<String> workingFavorites = new ArrayList<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final PathInterpolator ease = new PathInterpolator(0.3f, 0.35f, 0.1f, 1f);
+    private final float[] downRaw = new float[2];
 
     private FrameLayout root;
     private FrameLayout rightPanel;
     private LinearLayout leftList;
     private LinearLayout rightList;
     private final List<View> rightCells = new ArrayList<>();
-    private LinearLayout searchHost;
-    private View searchBar;
-    private FrameLayout searchContainer;
     private EditText searchInput;
-    private GradientDrawable searchBg;
     private ImageView searchButton;
+    private LinearLayout searchHost;
+    private boolean searchOpen;
+    private boolean dirty;
 
     private int gridCols = 5;
     private int rightCols = 2;
-    private int rightDragIndex = -1;
+    private int touchSlopPx = 24;
+    private int rightDragFrom = -1;
     private int rightDragTarget = -1;
     private View rightDragHover;
     private View rightDragSlot;
     private ImageView rightFloating;
-    private boolean searchOpen;
-    private final float[] downRaw = new float[2];
-    private int touchSlopPx = 24;
-    private boolean dirty;
+    private boolean rightDragging;
+
+    private static final int SLOT_EMPTY_BG_COLOR = 0x00000000;
+    private static final int SLOT_EMPTY_STROKE = 0x3DFFFFFF;
+    private static final int SLOT_DRAG_STROKE = 0x66FFFFFF;
+    private static final int SLOT_HOVER_STROKE = 0xFF4C9BFF;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(0xFF000000);
         getWindow().setNavigationBarColor(0xFF000000);
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-        }
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        touchSlopPx = ViewConfiguration.get(this).getScaledTouchSlop();
+
         workingFavorites.clear();
         if (Prefs.isFavoritesSet(this)) {
-            workingFavorites.addAll(Prefs.getFavoritesRaw(this));
-        } else {
-            for (AppRepository.AppEntry e : AppRepository.defaultFavorites(this)) {
-                workingFavorites.add(e.packageName);
+            for (String pkg : Prefs.getFavoritesOrdered(this)) {
+                workingFavorites.add(Prefs.FAVORITES_GAP.equals(pkg) ? null : pkg);
             }
+        } else {
+            for (AppRepository.AppEntry e : AppRepository.defaultFavorites(this)) workingFavorites.add(e.packageName);
         }
-        touchSlopPx = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         setContentView(buildRoot());
         playEnterAnimation();
     }
@@ -126,8 +128,7 @@ public class EditActivity extends Activity {
         searchButton.setBackground(Ui.clickableCircle(0x00000000, this));
         Ui.springy(searchButton);
         searchButton.setOnClickListener(v -> toggleSearch());
-        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
-        header.addView(searchButton, sblp);
+        header.addView(searchButton, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
 
         TextView done = Ui.pillButton(this, "완료", Ui.ACCENT, Color.WHITE);
         Ui.springy(done);
@@ -140,11 +141,10 @@ public class EditActivity extends Activity {
         hlp.bottomMargin = Ui.dp(this, 8);
         left.addView(header, hlp);
 
-        // Expanding One UI search bar (hidden until search icon is tapped)
         searchHost = Ui.vertical(this);
         searchHost.setVisibility(View.GONE);
-        searchContainer = new FrameLayout(this);
-        searchBg = Ui.rounded(0x8C1C1E24, 25f, this);
+        FrameLayout searchContainer = new FrameLayout(this);
+        GradientDrawable searchBg = Ui.rounded(0x8C1C1E24, 25f, this);
         searchBg.setStroke(Ui.dp(this, 1), 0x33FFFFFF);
         searchContainer.setBackground(searchBg);
         searchContainer.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
@@ -196,7 +196,7 @@ public class EditActivity extends Activity {
         rightPanel.setElevation(Ui.dp(this, 10));
 
         rightList = Ui.vertical(this);
-        rightList.setPadding(Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 10));
+        rightList.setPadding(Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
         ScrollView rightScroll = new ScrollView(this);
         rightScroll.setVerticalScrollBarEnabled(false);
         rightScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -244,41 +244,54 @@ public class EditActivity extends Activity {
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Rendering
+    // ---------------------------------------------------------------------
+
     private void rebuild(String query) {
         leftList.removeAllViews();
         rightList.removeAllViews();
         rightCells.clear();
 
-        // ----- Right: selected apps in the current panel design -----
+        // ----- Right: panel cells (including empty slots for free placement) -----
         rightCols = Math.max(1, Prefs.getAppColumns(this));
-        List<AppRepository.AppEntry> selected = new ArrayList<>();
-        for (String pkg : workingFavorites) {
-            AppRepository.AppEntry e = findApp(pkg);
-            if (e != null) selected.add(e);
-        }
+        int realCount = 0;
+        for (String s : workingFavorites) if (s != null) realCount++;
+        int minSlots = Math.max(rightCols * 3, realCount + 2);
+        int slotCount = Math.max(workingFavorites.size(), minSlots);
+        // round up to full rows
+        slotCount = ((slotCount + rightCols - 1) / rightCols) * rightCols;
+
         int rIcon = Ui.dp(this, Prefs.getIconSizeDp(this) * 0.82f);
-        for (int i = 0; i < selected.size(); i += rightCols) {
+        for (int i = 0; i < slotCount; i += rightCols) {
             LinearLayout row = Ui.horizontal(this);
             row.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rlp.bottomMargin = Ui.dp(this, 4);
             rightList.addView(row, rlp);
             for (int j = 0; j < rightCols; j++) {
-                if (i + j < selected.size()) {
-                    View cell = makeRightCell(selected.get(i + j), i + j, rIcon);
+                int idx = i + j;
+                if (idx < slotCount) {
+                    View cell;
+                    AppRepository.AppEntry entry = null;
+                    if (idx < workingFavorites.size() && workingFavorites.get(idx) != null) {
+                        entry = findApp(workingFavorites.get(idx));
+                    }
+                    if (entry != null) cell = makeRightCell(entry, idx, rIcon);
+                    else cell = makeEmptySlot(idx, rIcon);
                     row.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                     rightCells.add(cell);
                 } else {
                     row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
                 }
             }
-            if (rightCols == 2 && i == 0 && selected.size() > 2) addDivider(rightList);
+            if (rightCols == 2 && i == 0 && realCount > 2) addDivider(rightList);
         }
 
         // ----- Left: available apps drawer -----
         List<AppRepository.AppEntry> avail = new ArrayList<>();
         for (AppRepository.AppEntry e : AppRepository.load(this)) {
-            if (workingFavorites.contains(e.packageName)) continue;
+            if (indexOfPkg(e.packageName) >= 0) continue;
             if (!query.isEmpty() && (e.label == null || !e.label.toLowerCase().contains(query))) continue;
             avail.add(e);
         }
@@ -305,6 +318,13 @@ public class EditActivity extends Activity {
         }
     }
 
+    private int indexOfPkg(String pkg) {
+        for (int i = 0; i < workingFavorites.size(); i++) {
+            if (pkg.equals(workingFavorites.get(i))) return i;
+        }
+        return -1;
+    }
+
     private AppRepository.AppEntry findApp(String pkg) {
         for (AppRepository.AppEntry e : AppRepository.load(this)) {
             if (e.packageName.equals(pkg)) return e;
@@ -319,6 +339,10 @@ public class EditActivity extends Activity {
         lp.rightMargin = Ui.dp(this, 2);
         lp.bottomMargin = Ui.dp(this, 6);
         parent.addView(line, lp);
+    }
+
+    private GradientDrawable emptySlotBg(int strokeColor, float strokeDp) {
+        return Ui.roundedStroke(SLOT_EMPTY_BG_COLOR, 16f, strokeColor, strokeDp, this);
     }
 
     // ---------------------------------------------------------------------
@@ -348,28 +372,61 @@ public class EditActivity extends Activity {
         cell.addView(label, llp);
 
         cell.setOnClickListener(v -> {
-            workingFavorites.add(entry.packageName);
-            dirty = true;
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            placeIntoFirstGap(entry.packageName);
+            dirty = true;
             rebuild(searchInput.getText().toString().toLowerCase());
-            if (rightList.getChildCount() > 0) {
-                int idx = Math.max(0, rightCells.size() - 1);
-                if (idx < rightCells.size()) {
-                    View added = rightCells.get(idx);
-                    added.setScaleX(0.4f);
-                    added.setScaleY(0.4f);
-                    added.setAlpha(0f);
-                    added.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(240)
-                            .setInterpolator(new PathInterpolator(0.3f, 1.4f, 0.5f, 1f)).start();
-                }
+            if (!rightCells.isEmpty()) {
+                View added = rightCells.get(rightCells.size() - 1);
+                added.setScaleX(0.5f);
+                added.setScaleY(0.5f);
+                added.setAlpha(0f);
+                added.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(240)
+                        .setInterpolator(new PathInterpolator(0.3f, 1.4f, 0.5f, 1f)).start();
             }
         });
         return cell;
     }
 
+    private void placeIntoFirstGap(String pkg) {
+        for (int i = 0; i < workingFavorites.size(); i++) {
+            if (workingFavorites.get(i) == null) {
+                workingFavorites.set(i, pkg);
+                return;
+            }
+        }
+        workingFavorites.add(pkg);
+    }
+
+    private void trimTrailingGaps() {
+        while (!workingFavorites.isEmpty() && workingFavorites.get(workingFavorites.size() - 1) == null) {
+            workingFavorites.remove(workingFavorites.size() - 1);
+        }
+    }
+
     // ---------------------------------------------------------------------
-    // Right panel cell (drag reorder with floating icon)
+    // Right panel cells
     // ---------------------------------------------------------------------
+
+    private View makeEmptySlot(int index, int iconSize) {
+        FrameLayout slot = new FrameLayout(this);
+        slot.setTag(index);
+        LinearLayout wrapper = Ui.vertical(this);
+        wrapper.setGravity(Gravity.CENTER);
+        wrapper.setPadding(Ui.dp(this, 1), Ui.dp(this, 3), Ui.dp(this, 1), Ui.dp(this, 3));
+        FrameLayout outline = new FrameLayout(this);
+        outline.setBackground(emptySlotBg(SLOT_EMPTY_STROKE, 1f));
+        wrapper.addView(outline, new LinearLayout.LayoutParams(iconSize, iconSize));
+        // keep the same vertical size as an app cell (icon + label line)
+        View spacer = new View(this);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(1, Ui.dp(this, 19));
+        wrapper.addView(spacer, slp);
+        slot.addView(wrapper, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        slot.setBackground(Ui.clickable(0x00000000, 18f, this));
+        slot.setClickable(true);
+        wrapper.setTag(outline);
+        return slot;
+    }
 
     private View makeRightCell(AppRepository.AppEntry entry, int index, int iconSize) {
         LinearLayout item = Ui.vertical(this);
@@ -387,7 +444,7 @@ public class EditActivity extends Activity {
         badge.setBackground(Ui.circle(0xFFE53935, this));
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(Ui.dp(this, 19), Ui.dp(this, 19));
         blp.gravity = Gravity.TOP | Gravity.START;
-        badge.setOnClickListener(v -> removeApp(entry, item));
+        badge.setOnClickListener(v -> removeAppAtIndex(index, item));
         iconBox.addView(badge, blp);
         item.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
 
@@ -405,11 +462,12 @@ public class EditActivity extends Activity {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     dragging[0] = false;
-                    rightDragIndex = index;
+                    rightDragFrom = index;
                     rightDragTarget = index;
                     handler.removeCallbacksAndMessages(null);
-                    final float[] down = {ev.getRawX(), ev.getRawY()};
-                    downRaw[0] = down[0]; downRaw[1] = down[1];
+                    downRaw[0] = ev.getRawX();
+                    downRaw[1] = ev.getRawY();
+                    final float[] down = {downRaw[0], downRaw[1]};
                     lp[0] = () -> startRightDrag(view, entry, down[0], down[1], dragging);
                     handler.postDelayed(lp[0], 420);
                     return false;
@@ -417,7 +475,7 @@ public class EditActivity extends Activity {
                     if (dragging[0]) {
                         float rx = ev.getRawX(), ry = ev.getRawY();
                         moveRightFloating(rx, ry);
-                        updateRightDropTarget(rx, ry, view, index);
+                        updateRightDropTarget(rx, ry, view);
                         return true;
                     }
                     float mdx = ev.getRawX() - downRaw[0], mdy = ev.getRawY() - downRaw[1];
@@ -440,23 +498,59 @@ public class EditActivity extends Activity {
         return item;
     }
 
-    private void removeApp(AppRepository.AppEntry entry, View cell) {
+    private void removeAppAtIndex(int index, View cell) {
+        if (index < 0 || index >= workingFavorites.size()) return;
         cell.animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(150).setInterpolator(ease)
                 .withEndAction(() -> {
-                    workingFavorites.remove(entry.packageName);
+                    if (index < workingFavorites.size()) workingFavorites.set(index, null);
+                    trimTrailingGaps();
                     dirty = true;
                     rebuild(searchInput.getText().toString().toLowerCase());
                 }).start();
     }
 
+    private void styleSlot(View cell, boolean hover) {
+        View inner = findSlotInner(cell);
+        if (inner != null) {
+            GradientDrawable g = hover
+                    ? Ui.rounded(0x334C9BFF, 16f, this)
+                    : Ui.rounded(SLOT_EMPTY_BG_COLOR, 16f, this);
+            if (hover) g.setStroke(Ui.dp(this, 2), SLOT_HOVER_STROKE);
+            else g.setStroke(Ui.dp(this, rightDragging ? 1.5f : 1f), rightDragging ? SLOT_DRAG_STROKE : SLOT_EMPTY_STROKE);
+            inner.setBackground(g);
+            cell.setBackground(Ui.clickable(0x00000000, 18f, this));
+        } else {
+            GradientDrawable g = hover
+                    ? Ui.rounded(0x334C9BFF, 18f, this)
+                    : Ui.rounded(0x00000000, 18f, this);
+            if (hover) g.setStroke(Ui.dp(this, 2), SLOT_HOVER_STROKE);
+            else if (rightDragging) g.setStroke(Ui.dp(this, 1.5f), SLOT_DRAG_STROKE);
+            if (hover || rightDragging) cell.setBackground(g);
+            else cell.setBackground(Ui.clickable(0x00000000, 18f, this));
+        }
+    }
+
+    private void showDragGuides() {
+        rightDragging = true;
+        for (View cell : rightCells) styleSlot(cell, cell == rightDragSlot);
+    }
+
+    private void clearDragGuides() {
+        rightDragging = false;
+        for (View cell : rightCells) styleSlot(cell, false);
+    }
     private void startRightDrag(View view, AppRepository.AppEntry entry, float rx, float ry, boolean[] dragging) {
         dragging[0] = true;
+        rightDragging = true;
         rightDragHover = view;
         view.setAlpha(0.22f);
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(true);
 
-        int size = Ui.dp(this, Prefs.getIconSizeDp(this) * 0.95f);
+        // One UI style grid guidelines while dragging
+        showDragGuides();
+
+        int size = Ui.dp(this, Prefs.getIconSizeDp(this) * 1.05f);
         ImageView fl = new ImageView(this);
         if (entry.icon != null) fl.setImageDrawable(entry.icon);
         fl.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -468,7 +562,7 @@ public class EditActivity extends Activity {
         fl.setY(ry - size / 2f);
         fl.setScaleX(0.8f);
         fl.setScaleY(0.8f);
-        fl.animate().scaleX(1.08f).scaleY(1.08f).setDuration(160)
+        fl.animate().scaleX(1.0f).scaleY(1.0f).setDuration(160)
                 .setInterpolator(new PathInterpolator(0.3f, 1.4f, 0.5f, 1f)).start();
     }
 
@@ -478,27 +572,44 @@ public class EditActivity extends Activity {
         rightFloating.setY(ry - rightFloating.getHeight() / 2f);
     }
 
-    private void updateRightDropTarget(float rx, float ry, View source, int fromIndex) {
+    private void highlightSlot(View cell) {
+        if (rightDragSlot == cell) return;
+        if (rightDragSlot != null) styleSlot(rightDragSlot, false);
+        rightDragSlot = cell;
+        if (cell != null) styleSlot(cell, true);
+    }
+    private View findSlotInner(View cell) {
+        if (!(cell instanceof ViewGroup)) return null;
+        ViewGroup vg = (ViewGroup) cell;
+        if (vg.getChildCount() == 0) return null;
+        View first = vg.getChildAt(0);
+        if (first instanceof LinearLayout) {
+            LinearLayout wrap = (LinearLayout) first;
+            if (wrap.getChildCount() > 0 && wrap.getChildAt(0) instanceof FrameLayout) return wrap.getChildAt(0);
+        }
+        return null;
+    }
+    private void updateRightDropTarget(float rx, float ry, View source) {
         for (View c : rightCells) {
             int[] loc = new int[2];
             c.getLocationOnScreen(loc);
             if (rx >= loc[0] && rx <= loc[0] + c.getWidth() && ry >= loc[1] && ry <= loc[1] + c.getHeight()) {
                 Object tag = c.getTag();
-                int tgt = tag instanceof Integer ? (Integer) tag : fromIndex;
-                if (tgt != rightDragTarget) {
-                    rightDragTarget = tgt;
-                    source.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    if (rightDragHover != null && rightDragHover != source) {
-                        rightDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
-                    }
-                    rightDragHover = c;
-                    if (rightDragSlot != null && rightDragSlot != c) {
-                        rightDragSlot.setBackground(Ui.clickable(0x00000000, 18f, this));
-                    }
-                    rightDragSlot = c;
-                    c.setBackground(Ui.roundedStroke(0x334C9BFF, 18f, 0xFF4C9BFF, 2f, this));
-                    animateRightPreviewShift(fromIndex, rightDragTarget);
+                int tgt = tag instanceof Integer ? (Integer) tag : rightDragFrom;
+                int from = rightDragFrom;
+                if (from < 0 || tgt == from || tgt == rightDragTarget) break;
+                if (from < workingFavorites.size() && workingFavorites.get(from) != null
+                        && !Prefs.FAVORITES_GAP.equals(workingFavorites.get(from))
+                        && tgt < workingFavorites.size() && workingFavorites.get(tgt) != null) {
+                    // occupied slot: show a light marker only, swap on drop
                 }
+                rightDragTarget = tgt;
+                source.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (rightDragHover != null && rightDragHover != source) {
+                    rightDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+                }
+                rightDragHover = c;
+                highlightSlot(c);
                 break;
             }
         }
@@ -507,46 +618,42 @@ public class EditActivity extends Activity {
     private void finishRightDrag(View source, int fromIndex, boolean commit) {
         if (source != null) source.setAlpha(1f);
         if (source != null && source.getParent() != null) source.getParent().requestDisallowInterceptTouchEvent(false);
+        rightDragging = false;
         if (rightFloating != null) {
             root.removeView(rightFloating);
             rightFloating = null;
         }
-        if (rightDragSlot != null) {
-            rightDragSlot.setBackground(Ui.clickable(0x00000000, 18f, this));
-            rightDragSlot = null;
-        }
-        for (View c : rightCells) {
-            c.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(200)
-                    .setInterpolator(ease).start();
-        }
-        int to = rightDragTarget;
+        rightDragSlot = null;
         rightDragHover = null;
-        rightDragIndex = -1;
+        int to = rightDragTarget;
+        rightDragFrom = -1;
         rightDragTarget = -1;
         if (commit && to >= 0 && to != fromIndex) {
-            reorder(fromIndex, to);
+            placeAt(fromIndex, to);
+        } else {
+            clearDragGuides();
         }
     }
 
-    private void animateRightPreviewShift(int from, int to) {
-        int cols = Math.max(1, rightCols);
-        for (View cell : rightCells) {
-            Object tag = cell.getTag();
-            if (!(tag instanceof Integer)) continue;
-            int i = (Integer) tag;
-            if (i == from) continue;
-            int newIdx = i;
-            if (from < to) {
-                if (i > from && i <= to) newIdx = i - 1;
-            } else if (from > to) {
-                if (i >= to && i < from) newIdx = i + 1;
-            }
-            int oldR = i / cols, oldC = i % cols;
-            int newR = newIdx / cols, newC = newIdx % cols;
-            float dx = (newC - oldC) * cell.getWidth();
-            float dy = (newR - oldR) * cell.getHeight();
-            cell.animate().translationX(dx).translationY(dy).setDuration(200)
-                    .setInterpolator(ease).start();
+    /** Free placement: move/swap the app into the exact target cell. */
+    private void placeAt(int from, int to) {
+        if (from < 0 || to < 0 || from >= workingFavorites.size()) return;
+        String moved = workingFavorites.get(from);
+        if (moved == null) return;
+        while (workingFavorites.size() <= to) workingFavorites.add(null);
+        String target = workingFavorites.get(to);
+        workingFavorites.set(to, moved);
+        workingFavorites.set(from, target);
+        trimTrailingGaps();
+        dirty = true;
+        rebuild(searchInput.getText().toString().toLowerCase());
+        // One UI-like settle animation on the moved cell
+        if (to < rightCells.size()) {
+            View cell = rightCells.get(to);
+            cell.setScaleX(0.86f);
+            cell.setScaleY(0.86f);
+            cell.animate().scaleX(1f).scaleY(1f).setDuration(200)
+                    .setInterpolator(new PathInterpolator(0.3f, 1.4f, 0.5f, 1f)).start();
         }
     }
 
@@ -564,19 +671,9 @@ public class EditActivity extends Activity {
         }
     }
 
-    private void reorder(int from, int to) {
-        List<String> list = new ArrayList<>(workingFavorites);
-        if (from < 0 || to < 0 || from >= list.size() || to >= list.size()) return;
-        String moved = list.remove(from);
-        list.add(to, moved);
-        workingFavorites.clear();
-        workingFavorites.addAll(list);
-        dirty = true;
-        rebuild(searchInput.getText().toString().toLowerCase());
-    }
-
     private void finishWithSave() {
-        Prefs.setFavorites(this, workingFavorites);
+        trimTrailingGaps();
+        Prefs.setFavoritesList(this, workingFavorites);
         dirty = false;
         finish();
     }
@@ -594,7 +691,8 @@ public class EditActivity extends Activity {
     protected void onPause() {
         super.onPause();
         if (dirty) {
-            Prefs.setFavorites(this, workingFavorites);
+            trimTrailingGaps();
+            Prefs.setFavoritesList(this, workingFavorites);
             dirty = false;
         }
         finish();
@@ -606,19 +704,16 @@ public class EditActivity extends Activity {
         SearchGlyphDrawable(int color) {
             p.setColor(color);
             p.setStyle(android.graphics.Paint.Style.STROKE);
-            p.setStrokeWidth(SuiStroke());
+            p.setStrokeWidth(5f);
             p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
         }
-        private static float SuiStroke() { return 5f; }
         @Override public void draw(android.graphics.Canvas c) {
             android.graphics.Rect b = getBounds();
             float cx = b.exactCenterX() - b.width() * 0.06f;
             float cy = b.exactCenterY() - b.height() * 0.06f;
             float r = b.width() * 0.22f;
             c.drawCircle(cx, cy, r, p);
-            float sx = cx + r * 0.72f, sy = cy + r * 0.72f;
-            float ex = cx + r * 1.62f, ey = cy + r * 1.62f;
-            c.drawLine(sx, sy, ex, ey, p);
+            c.drawLine(cx + r * 0.72f, cy + r * 0.72f, cx + r * 1.62f, cy + r * 1.62f, p);
         }
         @Override public void setAlpha(int alpha) { p.setAlpha(alpha); }
         @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
