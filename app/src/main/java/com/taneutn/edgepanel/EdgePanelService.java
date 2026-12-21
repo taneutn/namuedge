@@ -224,11 +224,13 @@ public class EdgePanelService extends Service {
             @Override public void onHandleSwipeStart() { showPanel(); }
             @Override public void onHandleSwipeProgress(float progress) {
                 if (panelView != null) panelView.setOpenProgress(progress, panelRight);
+                if (handleView != null) handleView.setHandlePanelProgress(progress);
             }
             @Override public void onHandleSwipeEnd(float progress, boolean cancelled) {
                 if (panelView == null) return;
                 if (!cancelled && progress >= 0.25f) {
                     panelView.animateOpen(panelRight, progress);
+                    if (handleView != null) handleView.animateHandlePanelState(true);
                 } else {
                     closePanel();
                 }
@@ -393,6 +395,7 @@ public class EdgePanelService extends Service {
         panelView = null;
         panelClosing = true;
         boolean right = panelRight;
+        if (handleView != null) handleView.animateHandlePanelState(false);
         pv.animateOut(right, () -> {
             panelClosing = false;
             try {

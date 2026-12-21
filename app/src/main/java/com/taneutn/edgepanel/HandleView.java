@@ -47,6 +47,7 @@ public class HandleView extends View {
     private boolean moved;
     private boolean longPressed;
     private float swipeProgress;
+    private float panelPushProgress = 0f;
 
     private final Runnable longPressRunnable = new Runnable() {
         @Override
@@ -106,6 +107,33 @@ public class HandleView extends View {
         updatePivot();
     }
 
+    private float wallPushDistance() {
+        int w = getWidth() > 0 ? getWidth() : Ui.dp(getContext(), 68);
+        return (rightSide ? 1f : -1f) * w;
+    }
+
+    /** Called while swiping the panel open: handle is pushed toward the wall with the panel. */
+    public void setHandlePanelProgress(float progress) {
+        panelPushProgress = Math.max(0f, Math.min(1f, progress));
+        float rest = inwardRestTranslation();
+        float wall = wallPushDistance();
+        setTranslationX(rest + (wall - rest) * panelPushProgress);
+    }
+
+    public void animateHandlePanelState(boolean panelOpen) {
+        animate().cancel();
+        float rest = inwardRestTranslation();
+        float wall = wallPushDistance();
+        if (panelOpen) {
+            animate().scaleX(1f).scaleY(1f).translationX(wall).setDuration(300)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+        } else {
+            // Panel closed: handle smoothly slides out from the wall (right -> left)
+            setTranslationX(wall);
+            animate().scaleX(1f).scaleY(1f).translationX(rest).setDuration(420)
+                    .setInterpolator(new OvershootInterpolator(1.4f)).start();
+        }
+    }
     private void bounceBack() {
         animate().cancel();
         animate().scaleX(1f).scaleY(1f).translationX(0f).setDuration(380)
@@ -177,8 +205,8 @@ public class HandleView extends View {
                 postDelayed(longPressRunnable, 450);
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 animate().cancel();
-                animate().scaleX(1.12f).scaleY(1.10f).translationX(inwardRestTranslation()).setDuration(120)
-                        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+                animate().scaleX(1.14f).scaleY(1.12f).translationX(inwardRestTranslation()).setDuration(170)
+                        .setInterpolator(new OvershootInterpolator(1.6f)).start();
                 return true;
 
             case MotionEvent.ACTION_MOVE: {
@@ -189,9 +217,12 @@ public class HandleView extends View {
                 float inward = rightSide ? -dx : dx;
                 if (swiping) {
                     swipeProgress = swipeProgressForInward(inward);
-                    float grow = 1.12f + 0.14f * swipeProgress;
+                    float grow = 1.14f + 0.14f * swipeProgress;
                     setScaleX(grow);
-                    setScaleY(1.10f + 0.06f * swipeProgress);
+                    setScaleY(1.12f + 0.06f * swipeProgress);
+                    float rest = inwardRestTranslation();
+                    float wall = wallPushDistance();
+                    setTranslationX(rest + (wall - rest) * Math.min(1f, swipeProgress * 1.15f));
                     listener.onHandleSwipeProgress(swipeProgress);
                     return true;
                 }

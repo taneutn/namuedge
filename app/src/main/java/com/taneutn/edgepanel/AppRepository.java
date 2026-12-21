@@ -7,6 +7,9 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.SystemClock;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -199,7 +202,58 @@ public final class AppRepository {
         return launchCircleToSearchWithReason(ctx) != null;
     }
 
+    /** Exempt this process from hidden API restrictions so system-service reflection works (MiCTS approach). */
+    private static void bypassHiddenApi() {
+        try {
+            java.lang.reflect.Method forName = Class.class.getDeclaredMethod("forName", String.class);
+            java.lang.reflect.Method getDeclaredMethod = Class.class.getDeclaredMethod("getDeclaredMethod", String.class, Class[].class);
+            Class<?> vmRuntimeClass = (Class<?>) forName.invoke(null, "dalvik.system.VMRuntime");
+            java.lang.reflect.Method getRuntime = (java.lang.reflect.Method) getDeclaredMethod.invoke(vmRuntimeClass, "getRuntime", null);
+            java.lang.reflect.Method setHiddenApiExemptions = (java.lang.reflect.Method) getDeclaredMethod.invoke(vmRuntimeClass, "setHiddenApiExemptions", new Class[]{String[].class});
+            Object vmRuntime = getRuntime.invoke(null);
+            setHiddenApiExemptions.invoke(vmRuntime, new Object[]{new String[]{"L"}});
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Trigger Google's Circle to Search through the system voice-interaction service (omni entry point),
+     * the same rootless mechanism used by MiCTS. Requires the Google app to be the default assistant.
+     */
+    public static boolean triggerOmniCircleToSearch() {
+        try {
+            bypassHiddenApi();
+            Bundle bundle = new Bundle();
+            bundle.putLong("invocation_time_ms", SystemClock.elapsedRealtime());
+            bundle.putInt("omni.entry_point", 1);
+            bundle.putBoolean("micts_trigger", true);
+            Class<?> serviceManager = Class.forName("android.os.ServiceManager");
+            java.lang.reflect.Method getService = serviceManager.getMethod("getService", String.class);
+            IBinder vis = (IBinder) getService.invoke(null, "voiceinteraction");
+            if (vis == null) return false;
+            Class<?> iVimsClass = Class.forName("com.android.internal.app.IVoiceInteractionManagerService");
+            Class<?> stub = Class.forName("com.android.internal.app.IVoiceInteractionManagerService$Stub");
+            Object vims = stub.getMethod("asInterface", IBinder.class).invoke(null, vis);
+            if (vims == null) return false;
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                java.lang.reflect.Method m = iVimsClass.getMethod("showSessionFromSession",
+                        IBinder.class, Bundle.class, int.class, String.class);
+                Object r = m.invoke(vims, null, bundle, 7, "hyperOS_home");
+                return Boolean.TRUE.equals(r);
+            } else {
+                java.lang.reflect.Method m = iVimsClass.getMethod("showSessionFromSession",
+                        IBinder.class, Bundle.class, int.class);
+                Object r = m.invoke(vims, null, bundle, 7);
+                return Boolean.TRUE.equals(r);
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static String launchCircleToSearchWithReason(Context ctx) {
+        // 0) Google Circle to Search via system voice-interaction (MiCTS omni trigger)
+        if (triggerOmniCircleToSearch()) return "omni(VIMS)";
+
         // 1) Manufacturer / known Circle to Search or AI select packages
         String pkg = launchAiSelectWithReason(ctx);
         if (pkg != null) return pkg;
