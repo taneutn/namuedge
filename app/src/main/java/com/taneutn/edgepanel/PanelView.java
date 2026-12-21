@@ -392,7 +392,7 @@ public class PanelView extends FrameLayout {
         int scrollH = panelH - Ui.dp(ctx, 14) - Ui.dp(ctx, 16) - Ui.dp(ctx, 36);
         // Fit exactly 7 rows in the viewport: column top padding (4dp) + dotted divider allowance (10+4dp)
         int rowH = Math.round((scrollH - Ui.dp(ctx, 18)) / (float) Prefs.getAppRows(ctx));
-        return Math.max(Ui.dp(ctx, 52), rowH);
+        return Math.max(Ui.dp(ctx, 36), rowH);
     }
 
     private void buildCurrentPage() {
@@ -495,7 +495,7 @@ public class PanelView extends FrameLayout {
             if (h <= 0) return;
             int fixed = extraFixedPx + Ui.dp(ctx, 4);
             if (header != null) fixed += header.getHeight() + Ui.dp(ctx, 8);
-            int rowH = Math.max(Ui.dp(ctx, 52), Math.round((h - fixed) / (float) Prefs.getAppRows(ctx)));
+            int rowH = Math.max(Ui.dp(ctx, 36), Math.round((h - fixed) / (float) Prefs.getAppRows(ctx)));
             for (int i = 0; i < col.getChildCount(); i++) {
                 View child = col.getChildAt(i);
                 if (!TAG_GRID_ROW.equals(child.getTag())) continue;
@@ -655,13 +655,15 @@ public class PanelView extends FrameLayout {
                                     break;
                                 }
                             }
-                            if (hover != null && target != index) {
+                            if (hover != null && target != index && target != panelDragTarget) {
                                 panelDragTarget = target;
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                                 if (panelDragHover != null && panelDragHover != view) {
                                     panelDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
                                 }
                                 panelDragHover = hover;
                                 hover.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start();
+                                animatePanelPreviewShift(index, target);
                             }
                             return true;
                         }
@@ -690,10 +692,37 @@ public class PanelView extends FrameLayout {
         panelDragCells.add(v);
     }
 
+    private void animatePanelPreviewShift(int from, int to) {
+        int cols = Math.max(1, gridColumns());
+        for (View cell : panelDragCells) {
+            Object tag = cell.getTag();
+            if (!(tag instanceof Integer)) continue;
+            int i = (Integer) tag;
+            if (i == from) continue;
+            int newIdx = i;
+            if (from < to) {
+                if (i > from && i <= to) newIdx = i - 1;
+            } else if (from > to) {
+                if (i >= to && i < from) newIdx = i + 1;
+            }
+            int oldR = i / cols, oldC = i % cols;
+            int newR = newIdx / cols, newC = newIdx % cols;
+            float dx = (newC - oldC) * cell.getWidth();
+            float dy = (newR - oldR) * cell.getHeight();
+            cell.animate().translationX(dx).translationY(dy).setDuration(180)
+                    .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0.35f, 0.1f, 1f)).start();
+        }
+    }
+
     private void resetPanelDragVisuals(View source) {
         source.setAlpha(1f);
         if (panelDragHover != null && panelDragHover != source) {
             panelDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+        }
+        for (View cell : panelDragCells) {
+            cell.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                    .setDuration(160)
+                    .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0.35f, 0.1f, 1f)).start();
         }
         panelDragHover = null;
         panelDragTarget = -1;

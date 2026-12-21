@@ -41,6 +41,7 @@ public class EditActivity extends Activity {
     private View rightDragHover;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int gridCols = 4;
+    private int rightCols = 2;
     private boolean dirty;
 
     @Override
@@ -139,7 +140,7 @@ public class EditActivity extends Activity {
         int panelWidthPx = Ui.dp(this, panelWidthDp);
         int leftWidthDp = screenWdp - 24 - panelWidthDp;
         int iconDp = (int) Prefs.getIconSizeDp(this);
-        gridCols = Math.max(1, (leftWidthDp - 20) / (iconDp + 12));
+        gridCols = Math.max(1, (leftWidthDp - 20) / (iconDp + 22));
         if (gridCols > 7) gridCols = 7;
 
         LinearLayout right = Ui.vertical(this);
@@ -183,7 +184,7 @@ public class EditActivity extends Activity {
         rightList.removeAllViews();
         rightCells.clear();
 
-        int rightCols = Math.max(1, Prefs.getAppColumns(this));
+        rightCols = Math.max(1, Prefs.getAppColumns(this));
         List<AppRepository.AppEntry> selected = new ArrayList<>();
         for (String pkg : workingFavorites) {
             AppRepository.AppEntry e = findApp(pkg);
@@ -256,13 +257,12 @@ public class EditActivity extends Activity {
         FrameLayout iconBox = new FrameLayout(this);
         addIcon(iconBox, entry, iconSize);
         cell.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
-        TextView label = Ui.text(this, entry.label == null ? "" : entry.label, 11f, Ui.TEXT, false);
+        TextView label = Ui.text(this, entry.label == null ? "" : entry.label, 12.5f, Ui.TEXT, false);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = Ui.dp(this, 4);
-        cell.addView(label, llp);
+        label.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), 0);
+        cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         cell.setOnClickListener(v -> {
             workingFavorites.add(entry.packageName);
             dirty = true;
@@ -328,9 +328,13 @@ public class EditActivity extends Activity {
                             if (rx >= loc[0] && rx <= loc[0] + c.getWidth() && ry >= loc[1] && ry <= loc[1] + c.getHeight()) {
                                 Object tag = c.getTag();
                                 if (tag instanceof Integer) rightDragTarget = (Integer) tag;
-                                if (rightDragHover != null && rightDragHover != view) rightDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
-                                rightDragHover = c;
-                                c.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start();
+                                if (rightDragTarget != index) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                                    if (rightDragHover != null && rightDragHover != view) rightDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+                                    rightDragHover = c;
+                                    c.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start();
+                                    animateRightPreviewShift(index, rightDragTarget);
+                                }
                                 break;
                             }
                         }
@@ -344,7 +348,10 @@ public class EditActivity extends Activity {
                         dragging[0] = false;
                         view.setAlpha(1f);
                         if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
-                        if (rightDragHover != null && rightDragHover != view) rightDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+                        for (View c2 : rightCells) {
+                            c2.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(160)
+                                    .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0.35f, 0.1f, 1f)).start();
+                        }
                         rightDragHover = null;
                         if (ev.getActionMasked() == MotionEvent.ACTION_UP && rightDragTarget >= 0 && rightDragTarget != index) {
                             reorder(index, rightDragTarget);
@@ -374,6 +381,27 @@ public class EditActivity extends Activity {
         }
     }
 
+    private void animateRightPreviewShift(int from, int to) {
+        int cols = Math.max(1, rightCols);
+        for (View cell : rightCells) {
+            Object tag = cell.getTag();
+            if (!(tag instanceof Integer)) continue;
+            int i = (Integer) tag;
+            if (i == from) continue;
+            int newIdx = i;
+            if (from < to) {
+                if (i > from && i <= to) newIdx = i - 1;
+            } else if (from > to) {
+                if (i >= to && i < from) newIdx = i + 1;
+            }
+            int oldR = i / cols, oldC = i % cols;
+            int newR = newIdx / cols, newC = newIdx % cols;
+            float dx = (newC - oldC) * cell.getWidth();
+            float dy = (newR - oldR) * cell.getHeight();
+            cell.animate().translationX(dx).translationY(dy).setDuration(180)
+                    .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0.35f, 0.1f, 1f)).start();
+        }
+    }
     private void reorder(int from, int to) {
         List<String> list = new ArrayList<>(workingFavorites);
         if (from < 0 || to < 0 || from >= list.size() || to >= list.size()) return;
