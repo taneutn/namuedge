@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private Switch aiSwitch;
     private TextView panelsSummary;
     private TextView columnsSummary;
+    private TextView rowsSummary;
     private TextView iconSizeSummary;
     private TextView screenSummary;
     private HandlePreviewView previewView;
@@ -148,9 +149,14 @@ public class MainActivity extends Activity {
         settingsCard.addView(rowPanels);
         settingsCard.addView(Ui.divider(this));
 
-        LinearLayout rowColumns = makeClickableRow("앱 패널 배열", Prefs.getAppColumnsLabel(this), v -> showColumnsDialog(), out);
+        LinearLayout rowColumns = makeClickableRow("패널 열 수 (최대 7)", Prefs.getAppColumnsLabel(this), v -> showColumnsDialog(), out);
         columnsSummary = out[0];
         settingsCard.addView(rowColumns);
+        settingsCard.addView(Ui.divider(this));
+
+        LinearLayout rowRows = makeClickableRow("패널 행 수 (3~10)", Prefs.getAppRowsLabel(this), v -> showRowsDialog(), out);
+        rowsSummary = out[0];
+        settingsCard.addView(rowRows);
         settingsCard.addView(Ui.divider(this));
 
         LinearLayout rowIconSize = makeClickableRow("아이콘 크기", Prefs.getIconSizeLabel(this), v -> showIconSizeDialog(), out);
@@ -298,6 +304,7 @@ public class MainActivity extends Activity {
         }
         if (panelsSummary != null) panelsSummary.setText(Prefs.getPanelSummary(this));
         if (columnsSummary != null) columnsSummary.setText(Prefs.getAppColumnsLabel(this));
+        if (rowsSummary != null) rowsSummary.setText(Prefs.getAppRowsLabel(this));
         if (iconSizeSummary != null) iconSizeSummary.setText(Prefs.getIconSizeLabel(this));
         if (screenSummary != null) screenSummary.setText(Prefs.getScreenModeLabel(this));
         refreshPreview();
@@ -604,10 +611,11 @@ public class MainActivity extends Activity {
     }
 
     private void showColumnsDialog() {
-        final String[] labels = {"1열", "2열 (기본)"};
+        final String[] labels = new String[7];
+        for (int i = 0; i < 7; i++) labels[i] = (i + 1) + "열";
         int selected = Prefs.getAppColumns(this) - 1;
         AlertDialog d = dialogBuilder()
-                .setTitle("앱 패널 배열")
+                .setTitle("패널 열 수")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     Prefs.setAppColumns(this, which + 1);
                     if (columnsSummary != null) columnsSummary.setText(Prefs.getAppColumnsLabel(this));
@@ -619,6 +627,22 @@ public class MainActivity extends Activity {
         d.show();
     }
 
+    private void showRowsDialog() {
+        final String[] labels = new String[8];
+        for (int i = 0; i < 8; i++) labels[i] = (i + 3) + "행";
+        int selected = Prefs.getAppRows(this) - 3;
+        AlertDialog d = dialogBuilder()
+                .setTitle("패널 행 수")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    Prefs.setAppRows(this, which + 3);
+                    if (rowsSummary != null) rowsSummary.setText(Prefs.getAppRowsLabel(this));
+                    dialog.dismiss();
+                })
+                .setNegativeButton("닫기", null)
+                .create();
+        d.setOnShowListener(x -> tintDialogButtons(d));
+        d.show();
+    }
     private void showScreenModeDialog() {
         final String[] labels = {"메인 및 커버 화면", "메인 화면만"};
         int selected = Prefs.SCREEN_MAIN.equals(Prefs.getScreenMode(this)) ? 1 : 0;

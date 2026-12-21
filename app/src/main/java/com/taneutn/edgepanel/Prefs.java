@@ -15,6 +15,7 @@ public final class Prefs {
     public static final String KEY_PANEL_MUSIC = "panel_music";
     public static final String KEY_PANEL_TOOLS = "panel_tools";
     public static final String KEY_APP_COLUMNS = "app_columns";
+    public static final String KEY_APP_ROWS = "app_rows";
     public static final String KEY_ICON_SIZE = "icon_size_dp";
     public static final String KEY_SIDE = "handle_side";
     public static final String KEY_HANDLE_Y = "handle_y";
@@ -63,13 +64,23 @@ public final class Prefs {
     }
 
     public static int getAppColumns(Context c) {
-        return Math.max(1, Math.min(2, sp(c).getInt(KEY_APP_COLUMNS, 2)));
+        return Math.max(1, Math.min(7, sp(c).getInt(KEY_APP_COLUMNS, 2)));
     }
     public static void setAppColumns(Context c, int cols) {
-        sp(c).edit().putInt(KEY_APP_COLUMNS, Math.max(1, Math.min(2, cols))).apply();
+        sp(c).edit().putInt(KEY_APP_COLUMNS, Math.max(1, Math.min(7, cols))).apply();
     }
     public static String getAppColumnsLabel(Context c) {
-        return getAppColumns(c) == 1 ? "1열" : "2열 (기본)";
+        int cols = getAppColumns(c);
+        return cols == 2 ? "2열 (기본)" : cols + "열";
+    }
+    public static int getAppRows(Context c) {
+        return Math.max(3, Math.min(10, sp(c).getInt(KEY_APP_ROWS, 7)));
+    }
+    public static void setAppRows(Context c, int rows) {
+        sp(c).edit().putInt(KEY_APP_ROWS, Math.max(3, Math.min(10, rows))).apply();
+    }
+    public static String getAppRowsLabel(Context c) {
+        return getAppRows(c) + "행";
     }
 
     public static float getIconSizeDp(Context c) {

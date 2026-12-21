@@ -94,6 +94,7 @@ public class PanelView extends FrameLayout {
     private final Set<String> workingFavorites = new LinkedHashSet<>();
     private FrameLayout editOverlay;
     private int editDragFrom = -1;
+    private boolean navGesturesBlocked;
     private View editDragHover;
 
     // Drag-to-reorder state
@@ -344,6 +345,40 @@ public class PanelView extends FrameLayout {
         return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : fallbackPx;
     }
 
+    public void setNavigationGestureBlocked(boolean blocked) {
+        navGesturesBlocked = blocked;
+        applyNavGestureExclusion();
+    }
+
+    private void applyNavGestureExclusion() {
+        if (Build.VERSION.SDK_INT < 29) return;
+        try {
+            if (navGesturesBlocked) {
+                int w = getWidth() > 0 ? getWidth() : ctx.getResources().getDisplayMetrics().widthPixels;
+                int h = getHeight() > 0 ? getHeight() : ctx.getResources().getDisplayMetrics().heightPixels;
+                setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, w, h)));
+            } else {
+                setSystemGestureExclusionRects(java.util.Collections.emptyList());
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        applyNavGestureExclusion();
+    }
+
+    private int gridIconSizePx() {
+        int cols = Math.max(1, gridColumns());
+        int icon = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
+        if (cols > 2) {
+            int cellW = (panelWidthPx - Ui.dp(ctx, 16)) / cols;
+            icon = Math.min(icon, Math.max(Ui.dp(ctx, 16), cellW - Ui.dp(ctx, 6)));
+        }
+        return icon;
+    }
+
     private int gridRowHeightPx() {
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int topInset = insetsApplied ? safeTopPx : systemDimenPx("status_bar_height", Ui.dp(ctx, 24));
@@ -352,7 +387,7 @@ public class PanelView extends FrameLayout {
         // Subtract card/content padding (12+2dp), dots row (3+7+6dp) and bottom action bar (34+2dp)
         int scrollH = panelH - Ui.dp(ctx, 14) - Ui.dp(ctx, 16) - Ui.dp(ctx, 36);
         // Fit exactly 7 rows in the viewport: column top padding (4dp) + dotted divider allowance (10+4dp)
-        int rowH = Math.round((scrollH - Ui.dp(ctx, 18)) / 7f);
+        int rowH = Math.round((scrollH - Ui.dp(ctx, 18)) / (float) Prefs.getAppRows(ctx));
         return Math.max(Ui.dp(ctx, 52), rowH);
     }
 
@@ -455,7 +490,7 @@ public class PanelView extends FrameLayout {
             if (h <= 0) return;
             int fixed = extraFixedPx + Ui.dp(ctx, 4);
             if (header != null) fixed += header.getHeight() + Ui.dp(ctx, 8);
-            int rowH = Math.max(Ui.dp(ctx, 52), Math.round((h - fixed) / 7f));
+            int rowH = Math.max(Ui.dp(ctx, 52), Math.round((h - fixed) / (float) Prefs.getAppRows(ctx)));
             for (int i = 0; i < col.getChildCount(); i++) {
                 View child = col.getChildAt(i);
                 if (!TAG_GRID_ROW.equals(child.getTag())) continue;
@@ -549,7 +584,7 @@ public class PanelView extends FrameLayout {
         item.setBackground(Ui.clickable(0x00000000, 18f, ctx));
         item.setClickable(true);
 
-        int iconSize = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
+        int iconSize = gridIconSizePx();
         FrameLayout iconBox = new FrameLayout(ctx);
         if (entry.icon != null) {
             ImageView iv = new ImageView(ctx);
@@ -723,6 +758,7 @@ public class PanelView extends FrameLayout {
             }
         }
         editMode = true;
+        setNavigationGestureBlocked(false);
         showEditOverlayImpl();
     }
 
@@ -949,7 +985,7 @@ public class PanelView extends FrameLayout {
         cell.setBackground(Ui.clickable(0x00000000, 14f, ctx));
         cell.setClickable(true);
 
-        int iconSize = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
+        int iconSize = gridIconSizePx();
         FrameLayout iconBox = new FrameLayout(ctx);
         if (entry.icon != null) {
             ImageView iv = new ImageView(ctx);
@@ -999,7 +1035,7 @@ public class PanelView extends FrameLayout {
         item.setClickable(true);
         item.setLongClickable(true);
 
-        int iconSize = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
+        int iconSize = gridIconSizePx();
         FrameLayout iconBox = new FrameLayout(ctx);
         if (entry.icon != null) {
             ImageView iv = new ImageView(ctx);
@@ -1111,6 +1147,7 @@ public class PanelView extends FrameLayout {
         if (save) Prefs.setFavorites(ctx, workingFavorites);
         editMode = false;
         hideEditOverlay();
+        setNavigationGestureBlocked(true);
         buildCurrentPage();
     }
 
@@ -1559,7 +1596,7 @@ public class PanelView extends FrameLayout {
         cell.setBackground(Ui.clickable(0x00000000, 18f, ctx));
         cell.setClickable(true);
 
-        int size = Ui.dp(ctx, Prefs.getIconSizeDp(ctx));
+        int size = gridIconSizePx();
         FrameLayout iconBox = new FrameLayout(ctx);
         iconBox.setBackground(Ui.circle(item.color, ctx));
         ImageView icon = new ImageView(ctx);

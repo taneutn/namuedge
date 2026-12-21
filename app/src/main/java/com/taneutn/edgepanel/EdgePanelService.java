@@ -372,6 +372,7 @@ public class EdgePanelService extends Service {
         }
         panelView = pv;
         pv.setOpenProgress(0f, panelRight);
+        pv.setNavigationGestureBlocked(true);
     }
 
     private void closePanel() {
