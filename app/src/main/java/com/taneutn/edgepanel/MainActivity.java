@@ -188,11 +188,7 @@ public class MainActivity extends Activity {
         settingsCard.addView(Ui.divider(this));
 
         TextView[] outAi = new TextView[1];
-        LinearLayout rowAiTest = makeClickableRow("서클앤서치 테스트", "눌러서 바로 실행해 보기", v -> {
-            String reason = AppRepository.launchCircleToSearchWithReason(this);
-            if (reason == null) Toast.makeText(this, "실행 가능한 서클앤서치/어시스턴트를 찾지 못했습니다.", Toast.LENGTH_SHORT).show();
-            else Toast.makeText(this, "실행: " + reason, Toast.LENGTH_SHORT).show();
-        }, outAi);
+        LinearLayout rowAiTest = makeClickableRow("서클앤서치 진단/테스트", "진단 정보와 실행 결과 보기", v -> showCircleToSearchDiagnostics(), outAi);
         settingsCard.addView(rowAiTest);
 
         addCard(content, settingsCard);
@@ -1134,6 +1130,41 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void showCircleToSearchDiagnostics() {
+        final String[] lastResult = {"(not run)"};
+        final TextView tv = Ui.text(this, "", 12.5f, Ui.TEXT, false);
+        tv.setLineSpacing(Ui.dp(this, 2), 1f);
+        tv.setTextIsSelectable(true);
+        final Runnable refresh = () -> tv.setText(AppRepository.buildCircleToSearchDiagnostics(this, lastResult[0]));
+        lastResult[0] = "(not run)";
+        refresh.run();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
+        scroll.addView(tv);
+        AlertDialog d = dialogBuilder()
+                .setTitle("서클앤서치 진단")
+                .setView(scroll)
+                .setPositiveButton("지금 실행", null)
+                .setNegativeButton("닫기", null)
+                .create();
+        d.setOnShowListener(x -> {
+            tintDialogButtons(d);
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                lastResult[0] = "실행 중...";
+                refresh.run();
+                new Thread(() -> {
+                    final String r = AppRepository.launchCircleToSearchWithReason(MainActivity.this);
+                    lastResult[0] = r == null ? "null (실행 실패)" : r;
+                    android.util.Log.i("NamuCTS", "manual diagnostic result: " + lastResult[0]);
+                    runOnUiThread(() -> {
+                        refresh.run();
+                        Toast.makeText(MainActivity.this, "결과: " + lastResult[0], Toast.LENGTH_LONG).show();
+                    });
+                }, "namu-cts-diag").start();
+            });
+        });
+        d.show();
+    }
     private void checkForUpdates(boolean manual) {
         String current = UpdateChecker.currentVersion(this);
         if (updateSummary != null) {

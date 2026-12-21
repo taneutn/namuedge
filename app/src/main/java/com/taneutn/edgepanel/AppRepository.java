@@ -198,12 +198,17 @@ public final class AppRepository {
         return false;
     }
 
+    private static final String CTS_TAG = "NamuCTS";
+
     public static boolean launchCircleToSearch(Context ctx) {
         return launchCircleToSearchWithReason(ctx) != null;
     }
 
+    private static boolean hiddenApiExempted = false;
+
     /** Exempt this process from hidden API restrictions so system-service reflection works (MiCTS approach). */
-    private static void bypassHiddenApi() {
+    private static boolean bypassHiddenApi() {
+        if (hiddenApiExempted) return true;
         try {
             java.lang.reflect.Method forName = Class.class.getDeclaredMethod("forName", String.class);
             java.lang.reflect.Method getDeclaredMethod = Class.class.getDeclaredMethod("getDeclaredMethod", String.class, Class[].class);
@@ -212,7 +217,32 @@ public final class AppRepository {
             java.lang.reflect.Method setHiddenApiExemptions = (java.lang.reflect.Method) getDeclaredMethod.invoke(vmRuntimeClass, "setHiddenApiExemptions", new Class[]{String[].class});
             Object vmRuntime = getRuntime.invoke(null);
             setHiddenApiExemptions.invoke(vmRuntime, new Object[]{new String[]{"L"}});
-        } catch (Throwable ignored) {}
+            hiddenApiExempted = true;
+            android.util.Log.i(CTS_TAG, "hidden API exemptions applied (VMRuntime)");
+            return true;
+        } catch (Throwable t) {
+            android.util.Log.e(CTS_TAG, "hidden API exemption failed", t);
+            return false;
+        }
+    }
+
+    private static String describeMethods(Class<?> cls) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (java.lang.reflect.Method m : cls.getMethods()) {
+                if (!m.getName().contains("showSessionFromSession")) continue;
+                sb.append(m.getName()).append('(');
+                Class<?>[] pt = m.getParameterTypes();
+                for (int i = 0; i < pt.length; i++) {
+                    if (i > 0) sb.append(", ");
+                    sb.append(pt[i].getSimpleName());
+                }
+                sb.append(") : ").append(m.getReturnType().getSimpleName()).append('\n');
+            }
+        } catch (Throwable t) {
+            sb.append("method list error: ").append(t).append('\n');
+        }
+        return sb.toString();
     }
 
     /**
@@ -220,8 +250,10 @@ public final class AppRepository {
      * the same rootless mechanism used by MiCTS. Requires the Google app to be the default assistant.
      */
     public static boolean triggerOmniCircleToSearch() {
+        long t0 = SystemClock.elapsedRealtime();
         try {
-            bypassHiddenApi();
+            boolean bypassOk = bypassHiddenApi();
+            if (!bypassOk) android.util.Log.w(CTS_TAG, "continuing without confirmed hidden API exemption");
             Bundle bundle = new Bundle();
             bundle.putLong("invocation_time_ms", SystemClock.elapsedRealtime());
             bundle.putInt("omni.entry_point", 1);
@@ -229,34 +261,120 @@ public final class AppRepository {
             Class<?> serviceManager = Class.forName("android.os.ServiceManager");
             java.lang.reflect.Method getService = serviceManager.getMethod("getService", String.class);
             IBinder vis = (IBinder) getService.invoke(null, "voiceinteraction");
-            if (vis == null) return false;
+            if (vis == null) {
+                android.util.Log.w(CTS_TAG, "ServiceManager.getService(voiceinteraction) returned null");
+                return false;
+            }
             Class<?> iVimsClass = Class.forName("com.android.internal.app.IVoiceInteractionManagerService");
             Class<?> stub = Class.forName("com.android.internal.app.IVoiceInteractionManagerService$Stub");
             Object vims = stub.getMethod("asInterface", IBinder.class).invoke(null, vis);
-            if (vims == null) return false;
-            if (android.os.Build.VERSION.SDK_INT >= 34) {
-                java.lang.reflect.Method m = iVimsClass.getMethod("showSessionFromSession",
-                        IBinder.class, Bundle.class, int.class, String.class);
-                Object r = m.invoke(vims, null, bundle, 7, "hyperOS_home");
-                return Boolean.TRUE.equals(r);
-            } else {
-                java.lang.reflect.Method m = iVimsClass.getMethod("showSessionFromSession",
-                        IBinder.class, Bundle.class, int.class);
-                Object r = m.invoke(vims, null, bundle, 7);
-                return Boolean.TRUE.equals(r);
+            if (vims == null) {
+                android.util.Log.w(CTS_TAG, "IVoiceInteractionManagerService.asInterface returned null");
+                return false;
             }
-        } catch (Throwable ignored) {
+            java.lang.reflect.Method chosen = null;
+            for (java.lang.reflect.Method m : iVimsClass.getMethods()) {
+                if (!m.getName().equals("showSessionFromSession")) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 4 && pt[0] == IBinder.class && pt[1] == Bundle.class
+                        && pt[2] == int.class && pt[3] == String.class) {
+                    chosen = m;
+                    break;
+                }
+                if (pt.length == 3 && pt[0] == IBinder.class && pt[1] == Bundle.class
+                        && pt[2] == int.class) {
+                    chosen = m;
+                }
+            }
+            if (chosen == null) {
+                android.util.Log.e(CTS_TAG, "showSessionFromSession method not found. Available:\n" + describeMethods(iVimsClass));
+                return false;
+            }
+            Object r;
+            if (chosen.getParameterTypes().length == 4) {
+                r = chosen.invoke(vims, null, bundle, 7, "hyperOS_home");
+            } else {
+                r = chosen.invoke(vims, null, bundle, 7);
+            }
+            boolean ok = Boolean.TRUE.equals(r);
+            android.util.Log.i(CTS_TAG, "showSessionFromSession via " + chosen + " returned " + r
+                    + " (sdk=" + android.os.Build.VERSION.SDK_INT + ", " + (SystemClock.elapsedRealtime() - t0) + "ms)");
+            return ok;
+        } catch (java.lang.reflect.InvocationTargetException ite) {
+            Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
+            android.util.Log.e(CTS_TAG, "showSessionFromSession threw " + cause, cause);
+            return false;
+        } catch (Throwable t) {
+            android.util.Log.e(CTS_TAG, "triggerOmniCircleToSearch failed", t);
             return false;
         }
     }
 
+    private static String secureSetting(Context ctx, String key) {
+        try {
+            String v = android.provider.Settings.Secure.getString(ctx.getContentResolver(), key);
+            return v == null ? "(null)" : v;
+        } catch (Throwable t) {
+            return "(error: " + t + ")";
+        }
+    }
+
+    /** Builds a human-readable diagnostic report for Circle to Search on this device. */
+    public static String buildCircleToSearchDiagnostics(Context ctx, String lastResult) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            sb.append("SDK: ").append(android.os.Build.VERSION.SDK_INT).append(" (")
+                    .append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append(")\n");
+            String gv = "?";
+            try {
+                android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageInfo("com.google.android.googlequicksearchbox", 0);
+                gv = pi.versionName + " (" + pi.getLongVersionCode() + ")";
+            } catch (Throwable t) { gv = "not found"; }
+            sb.append("Google app: ").append(gv).append('\n');
+            String assistantRole = "(unknown)";
+            try {
+                android.app.role.RoleManager rm = (android.app.role.RoleManager) ctx.getSystemService(Context.ROLE_SERVICE);
+                if (rm != null) assistantRole = String.valueOf(rm.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT));
+            } catch (Throwable t) { assistantRole = "(error " + t + ")"; }
+            sb.append("ASSISTANT role held: ").append(assistantRole).append('\n');
+            sb.append("secure assistant: ").append(secureSetting(ctx, "assistant")).append('\n');
+            sb.append("secure voice_interaction_service: ").append(secureSetting(ctx, "voice_interaction_service")).append('\n');
+            boolean visNull = true;
+            String methods = "(not inspected)";
+            try {
+                bypassHiddenApi();
+                Class<?> sm = Class.forName("android.os.ServiceManager");
+                IBinder vis = (IBinder) sm.getMethod("getService", String.class).invoke(null, "voiceinteraction");
+                visNull = vis == null;
+                Class<?> iVimsClass = Class.forName("com.android.internal.app.IVoiceInteractionManagerService");
+                methods = describeMethods(iVimsClass);
+            } catch (Throwable t) {
+                methods = "inspect error: " + t;
+            }
+            sb.append("voiceinteraction binder: ").append(visNull ? "null" : "ok").append('\n');
+            sb.append("hiddenApiExempted: ").append(hiddenApiExempted).append('\n');
+            sb.append("showSessionFromSession methods:\n").append(methods);
+            sb.append("last trigger result: ").append(lastResult == null ? "(not run)" : lastResult).append('\n');
+            sb.append("\n※ Google 앱이 기본 디지털 어시스턴트여야 하며, logcat 태그 NamuCTS에서 상세 오류를 확인할 수 있습니다.");
+        } catch (Throwable t) {
+            sb.append("diagnostics error: ").append(t);
+        }
+        return sb.toString();
+    }
+
     public static String launchCircleToSearchWithReason(Context ctx) {
-        // 0) Google Circle to Search via system voice-interaction (MiCTS omni trigger)
-        if (triggerOmniCircleToSearch()) return "omni(VIMS)";
+        // 0) Google Circle to Search via system voice-interaction (MiCTS omni trigger), retry while VIS binds
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            if (triggerOmniCircleToSearch()) return "omni(VIMS)";
+            if (attempt < 4) {
+                try { Thread.sleep(150); } catch (InterruptedException ignored) {}
+            }
+        }
+        android.util.Log.w(CTS_TAG, "omni(VIMS) trigger failed after retries, falling back to intents");
 
         // 1) Manufacturer / known Circle to Search or AI select packages
         String pkg = launchAiSelectWithReason(ctx);
-        if (pkg != null) return pkg;
+        if (pkg != null) { android.util.Log.i(CTS_TAG, "fallback launchAiSelect: " + pkg); return pkg; }
 
         // 2) Google Circle to Search / Lens specific surfaces
         String[][] googleTargets = {
@@ -276,8 +394,12 @@ public final class AppRepository {
                 i.setComponent(new ComponentName(t[0], t[1]));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 ctx.startActivity(i);
-                return t[0] + "/" + t[1].substring(t[1].lastIndexOf('.') + 1);
-            } catch (Exception ignored) {}
+                String r = t[0] + "/" + t[1].substring(t[1].lastIndexOf('.') + 1);
+                android.util.Log.i(CTS_TAG, "fallback activity: " + r);
+                return r;
+            } catch (Exception e) {
+                android.util.Log.d(CTS_TAG, "target not launchable: " + t[0] + "/" + t[1] + " : " + e);
+            }
         }
 
         // 2.5) Google-package assistant hook
@@ -286,8 +408,11 @@ public final class AppRepository {
             ga.setPackage("com.google.android.googlequicksearchbox");
             ga.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             ctx.startActivity(ga);
+            android.util.Log.i(CTS_TAG, "fallback google.assist");
             return "google.assist";
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            android.util.Log.w(CTS_TAG, "google.assist failed: " + e);
+        }
 
         // 3) System assistant hook
         Intent[] system = {
@@ -300,13 +425,15 @@ public final class AppRepository {
                 Intent i = new Intent(f);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 ctx.startActivity(i);
+                android.util.Log.i(CTS_TAG, "fallback intent: " + f.getAction());
                 return f.getAction();
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                android.util.Log.w(CTS_TAG, "intent failed " + f.getAction() + " : " + e);
+            }
         }
 
         return null;
     }
-
     public static boolean launchAiSelect(Context ctx) {
         return launchAiSelectWithReason(ctx) != null;
     }

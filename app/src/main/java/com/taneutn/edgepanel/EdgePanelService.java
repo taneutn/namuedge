@@ -253,17 +253,27 @@ public class EdgePanelService extends Service {
             }
             @Override public void onHandleLongPress() {
                 if (!Prefs.isLongPressAi(EdgePanelService.this)) return;
+                final long t0 = android.os.SystemClock.uptimeMillis();
+                android.util.Log.i("NamuCTS", "onHandleLongPress: removing overlays at t=0");
                 removePanelImmediate();
                 removeHandle();
-                handler.postDelayed(() -> {
-                    boolean ok = AppRepository.launchCircleToSearch(EdgePanelService.this);
-                    if (!ok) {
-                        Toast.makeText(EdgePanelService.this, "서클앤서치/어시스턴트를 찾을 수 없습니다. 기본 어시스턴트를 설정해 주세요.", Toast.LENGTH_SHORT).show();
-                    }
-                    handler.postDelayed(() -> {
-                        if (running) addOrUpdateHandle();
-                    }, 800);
-                }, 120);
+                handler.post(() -> {
+                    android.util.Log.i("NamuCTS", "overlays removed, invoking CTS after "
+                            + (android.os.SystemClock.uptimeMillis() - t0) + "ms");
+                    new Thread(() -> {
+                        final String reason = AppRepository.launchCircleToSearchWithReason(EdgePanelService.this);
+                        android.util.Log.i("NamuCTS", "CTS trigger finished: " + reason + " (total "
+                                + (android.os.SystemClock.uptimeMillis() - t0) + "ms)");
+                        handler.post(() -> {
+                            if (reason == null) {
+                                Toast.makeText(EdgePanelService.this, "서클앤서치 실행 실패. 설정 → 서클앤서치 진단/테스트에서 원인을 확인하세요.", Toast.LENGTH_LONG).show();
+                            }
+                            handler.postDelayed(() -> {
+                                if (running) addOrUpdateHandle();
+                            }, 800);
+                        });
+                    }, "namu-cts-trigger").start();
+                });
             }
         });
 
