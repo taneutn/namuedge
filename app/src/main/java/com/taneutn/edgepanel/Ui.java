@@ -102,6 +102,23 @@ public final class Ui {
         return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(color, radiusDp, c), null);
     }
 
+    /** Namu Home style springy press animation. */
+    public static <T extends View> T springy(T v) {
+        android.animation.StateListAnimator a = new android.animation.StateListAnimator();
+        a.addState(new int[]{android.R.attr.state_pressed}, scaleAnim(v, 0.93f, 120, new android.view.animation.PathInterpolator(0.3f, 0.35f, 0.1f, 1f)));
+        a.addState(new int[0], scaleAnim(v, 1f, 240, new android.view.animation.PathInterpolator(0.3f, 1.55f, 0.5f, 1f)));
+        v.setStateListAnimator(a);
+        return v;
+    }
+
+    private static android.animation.Animator scaleAnim(View v, float to, int ms, android.view.animation.Interpolator how) {
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofPropertyValuesHolder(v,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, to),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, to));
+        a.setDuration(ms);
+        a.setInterpolator(how);
+        return a;
+    }
     public static RippleDrawable clickableCircle(int color, Context c) {
         return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), circle(color, c), null);
     }

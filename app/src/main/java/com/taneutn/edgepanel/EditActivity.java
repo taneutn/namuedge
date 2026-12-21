@@ -86,6 +86,7 @@ public class EditActivity extends Activity {
         TextView title = Ui.text(this, "앱", 22f, Ui.TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView done = Ui.pillButton(this, "완료", Ui.ACCENT, Color.WHITE);
+        Ui.springy(done);
         done.setOnClickListener(v -> finishWithSave());
         header.addView(done, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -93,19 +94,34 @@ public class EditActivity extends Activity {
         left.addView(header, hlp);
 
         FrameLayout searchContainer = new FrameLayout(this);
-        GradientDrawable searchBg = Ui.rounded(0xFFF2F4F6, 18f, this);
-        searchBg.setStroke(Ui.dp(this, 1), 0xFFBFC4CE);
+        GradientDrawable searchBg = Ui.rounded(0x8C1C1E24, 25f, this);
+        searchBg.setStroke(Ui.dp(this, 1), 0x33FFFFFF);
         searchContainer.setBackground(searchBg);
         searchContainer.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
         EditText search = new EditText(this);
         search.setHint("앱 검색");
         search.setSingleLine(true);
         search.setBackground(null);
-        search.setTextColor(0xFF101116);
-        search.setHintTextColor(0xFF777985);
+        search.setTextColor(0xFFFFFFFF);
+        search.setHintTextColor(0xFFB8B9C3);
         search.setPadding(0, 0, 0, 0);
         searchContainer.addView(search, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(Ui.dp(this, 220), Ui.dp(this, 38));
+        final int searchSmall = Ui.dp(this, 220);
+        final int searchWide = Ui.dp(this, 286);
+        search.setOnFocusChangeListener((v, hasFocus) -> {
+            int from = searchContainer.getLayoutParams().width;
+            int to = hasFocus ? searchWide : searchSmall;
+            android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(from, to);
+            va.setDuration(260);
+            va.setInterpolator(new DecelerateInterpolator());
+            va.addUpdateListener(a -> {
+                searchContainer.getLayoutParams().width = (int) a.getAnimatedValue();
+                searchContainer.requestLayout();
+            });
+            va.start();
+            searchBg.setStroke(Ui.dp(this, hasFocus ? 2 : 1), hasFocus ? Ui.ACCENT : 0x33FFFFFF);
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(searchSmall, Ui.dp(this, 50));
         slp.bottomMargin = Ui.dp(this, 10);
         left.addView(searchContainer, slp);
 
@@ -235,6 +251,7 @@ public class EditActivity extends Activity {
         cell.setGravity(Gravity.CENTER);
         cell.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4));
         cell.setBackground(Ui.clickable(0x00000000, 14f, this));
+        Ui.springy(cell);
         int iconSize = Ui.dp(this, Prefs.getIconSizeDp(this));
         FrameLayout iconBox = new FrameLayout(this);
         addIcon(iconBox, entry, iconSize);
@@ -259,6 +276,7 @@ public class EditActivity extends Activity {
         item.setGravity(Gravity.CENTER);
         item.setPadding(Ui.dp(this, 1), Ui.dp(this, 3), Ui.dp(this, 1), Ui.dp(this, 3));
         item.setBackground(Ui.clickable(0x00000000, 18f, this));
+        Ui.springy(item);
         item.setTag(index);
         int iconSize = Ui.dp(this, Prefs.getIconSizeDp(this));
         FrameLayout iconBox = new FrameLayout(this);

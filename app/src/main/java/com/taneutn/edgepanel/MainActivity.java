@@ -392,6 +392,7 @@ public class MainActivity extends Activity {
         LinearLayout row = Ui.vertical(this);
         row.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
         row.setBackground(Ui.clickable(0x00000000, 16f, this));
+        Ui.springy(row);
         row.setClickable(true);
         TextView t = Ui.text(this, title, 16f, Ui.TEXT, true);
         row.addView(t, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));

@@ -557,6 +557,7 @@ public class PanelView extends FrameLayout {
         row.setGravity(Gravity.CENTER);
         row.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 2));
         row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
+        Ui.springy(row);
         row.setClickable(true);
 
         if (entry.icon != null) {
@@ -581,6 +582,7 @@ public class PanelView extends FrameLayout {
         item.setGravity(Gravity.CENTER);
         item.setPadding(Ui.dp(ctx, 1), Ui.dp(ctx, 3), Ui.dp(ctx, 1), Ui.dp(ctx, 3));
         item.setBackground(Ui.clickable(0x00000000, 18f, ctx));
+        Ui.springy(item);
         item.setClickable(true);
 
         int iconSize = gridIconSizePx();
@@ -1103,6 +1105,7 @@ public class PanelView extends FrameLayout {
         item.setGravity(Gravity.CENTER);
         item.setPadding(Ui.dp(ctx, 1), Ui.dp(ctx, 3), Ui.dp(ctx, 1), Ui.dp(ctx, 3));
         item.setBackground(Ui.clickable(0x00000000, 18f, ctx));
+        Ui.springy(item);
         item.setClickable(true);
         item.setLongClickable(true);
 
@@ -1640,6 +1643,7 @@ public class PanelView extends FrameLayout {
         row.setGravity(Gravity.CENTER);
         row.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 2));
         row.setBackground(Ui.clickable(0x00000000, 16f, ctx));
+        Ui.springy(row);
         row.setClickable(true);
 
         FrameLayout iconBox = new FrameLayout(ctx);
