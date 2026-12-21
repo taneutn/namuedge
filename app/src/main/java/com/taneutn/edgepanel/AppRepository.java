@@ -192,6 +192,10 @@ public final class AppRepository {
         // 2) Google Circle to Search / Lens specific surfaces
         String[][] googleTargets = {
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.screenshot.ScreenshotActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.OmnientActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.lens.OmnientLensActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.assistant.surfaces.voice.VoiceActivity"},
+                {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.googleapp.search.srp.GoogleSearchActivity"},
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.omnient.entrypoint.OmnientEntrypointActivity"},
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.lens.LensExportedActivity"},
                 {"com.google.android.googlequicksearchbox", "com.google.android.apps.search.lens.LensActivity"},
@@ -206,6 +210,15 @@ public final class AppRepository {
                 return t[0] + "/" + t[1].substring(t[1].lastIndexOf('.') + 1);
             } catch (Exception ignored) {}
         }
+
+        // 2.5) Google-package assistant hook
+        try {
+            Intent ga = new Intent(Intent.ACTION_ASSIST);
+            ga.setPackage("com.google.android.googlequicksearchbox");
+            ga.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            ctx.startActivity(ga);
+            return "google.assist";
+        } catch (Exception ignored) {}
 
         // 3) System assistant hook
         Intent[] system = {

@@ -52,6 +52,7 @@ public class PanelView extends FrameLayout {
         void launchApp(AppRepository.AppEntry entry);
         void openIntent(Intent intent);
         void openMainSettings();
+        void openEditor();
     }
 
     private static class Page {
@@ -95,6 +96,9 @@ public class PanelView extends FrameLayout {
     private FrameLayout editOverlay;
     private int editDragFrom = -1;
     private boolean navGesturesBlocked;
+    private final List<View> panelDragCells = new ArrayList<>();
+    private View panelDragHover;
+    private int panelDragTarget = -1;
     private View editDragHover;
 
     // Drag-to-reorder state
@@ -452,6 +456,7 @@ public class PanelView extends FrameLayout {
             lp.bottomMargin = Ui.dp(ctx, 40);
             col.addView(empty, lp);
         } else {
+            panelDragCells.clear();
             addAppGrid(col, apps);
             fitRowsToViewport(sv, col, null, (!showAllApps && apps.size() > 2) ? Ui.dp(ctx, 14) : 0);
         }
@@ -470,7 +475,7 @@ public class PanelView extends FrameLayout {
         PanelIconButton editBtn = new PanelIconButton(ctx);
         editBtn.setMode(PanelIconButton.MODE_EDIT);
         editBtn.setContentDescription("앱 편집");
-        editBtn.setOnClickListener(v -> enterEditMode());
+        editBtn.setOnClickListener(v -> cb.openEditor());
         bar.addView(allBtn, new LinearLayout.LayoutParams(actionSize, actionSize));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(ctx, 14), 1);
         bar.addView(new View(ctx), gap);
@@ -567,13 +572,7 @@ public class PanelView extends FrameLayout {
         }
 
         row.setOnClickListener(v -> cb.launchApp(entry));
-        if (draggable) {
-            row.setOnLongClickListener(v -> {
-                startAppDrag(row, index, entry);
-                return true;
-            });
-            row.setOnDragListener(makeAppDropListener(index, row));
-        }
+        if (draggable) attachPressDrag(row, index);
         return row;
     }
 
@@ -611,13 +610,7 @@ public class PanelView extends FrameLayout {
         item.addView(label, llp);
 
         item.setOnClickListener(v -> cb.launchApp(entry));
-        if (draggable) {
-            item.setOnLongClickListener(v -> {
-                startAppDrag(item, index, entry);
-                return true;
-            });
-            item.setOnDragListener(makeAppDropListener(index, item));
-        }
+        if (draggable) attachPressDrag(item, index);
         return item;
     }
 
@@ -625,6 +618,84 @@ public class PanelView extends FrameLayout {
     // Long-press drag reorder
     // ---------------------------------------------------------------------
 
+    private void attachPressDrag(View v, int index) {
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final boolean[] dragging = {false};
+        final Runnable[] lp = new Runnable[1];
+        v.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View view, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        dragging[0] = false;
+                        panelDragTarget = index;
+                        h.removeCallbacksAndMessages(null);
+                        lp[0] = () -> {
+                            dragging[0] = true;
+                            panelDragHover = view;
+                            view.setAlpha(0.35f);
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                            if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(true);
+                        };
+                        h.postDelayed(lp[0], 450);
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        if (dragging[0]) {
+                            float rx = ev.getRawX(), ry = ev.getRawY();
+                            int target = index;
+                            View hover = null;
+                            for (View c : panelDragCells) {
+                                int[] loc = new int[2];
+                                c.getLocationOnScreen(loc);
+                                if (rx >= loc[0] && rx <= loc[0] + c.getWidth() && ry >= loc[1] && ry <= loc[1] + c.getHeight()) {
+                                    hover = c;
+                                    Object tag = c.getTag();
+                                    if (tag instanceof Integer) target = (Integer) tag;
+                                    break;
+                                }
+                            }
+                            if (hover != null && target != index) {
+                                panelDragTarget = target;
+                                if (panelDragHover != null && panelDragHover != view) {
+                                    panelDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+                                }
+                                panelDragHover = hover;
+                                hover.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start();
+                            }
+                            return true;
+                        }
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        h.removeCallbacksAndMessages(null);
+                        if (dragging[0]) {
+                            dragging[0] = false;
+                            view.setAlpha(1f);
+                            if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
+                            int from = index;
+                            int to = panelDragTarget;
+                            resetPanelDragVisuals(view);
+                            if (ev.getActionMasked() == MotionEvent.ACTION_UP && to >= 0 && to != from) {
+                                reorderFavorites(from, to);
+                            }
+                            return true;
+                        }
+                        return false;
+                }
+                return false;
+            }
+        });
+        v.setTag(index);
+        panelDragCells.add(v);
+    }
+
+    private void resetPanelDragVisuals(View source) {
+        source.setAlpha(1f);
+        if (panelDragHover != null && panelDragHover != source) {
+            panelDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+        }
+        panelDragHover = null;
+        panelDragTarget = -1;
+    }
     private void startAppDrag(View view, int index, AppRepository.AppEntry entry) {
         if (showAllApps || index < 0) return;
         dragFromIndex = index;

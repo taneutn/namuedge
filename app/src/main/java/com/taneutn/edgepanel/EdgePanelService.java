@@ -338,6 +338,14 @@ public class EdgePanelService extends Service {
                 }
                 closePanel();
             }
+            @Override public void openEditor() {
+                try {
+                    Intent i = new Intent(EdgePanelService.this, EditActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    startActivity(i);
+                } catch (Exception ignored) {}
+                closePanel();
+            }
             @Override public void openMainSettings() {
                 try {
                     Intent i = new Intent(EdgePanelService.this, MainActivity.class);
