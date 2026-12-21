@@ -99,6 +99,7 @@ public class PanelView extends FrameLayout {
     private final List<View> panelDragCells = new ArrayList<>();
     private ImageView panelDragFloating;
     private View panelDragSlot;
+    private final float[] downRaw = new float[2];
     private View panelDragHover;
     private int panelDragTarget = -1;
     private View editDragHover;
@@ -667,10 +668,17 @@ public class PanelView extends FrameLayout {
                         panelDragTarget = index;
                         h.removeCallbacksAndMessages(null);
                         final float[] down = {ev.getRawX(), ev.getRawY()};
+                        downRaw[0] = down[0]; downRaw[1] = down[1];
                         lp[0] = () -> startDrag(down[0], down[1]);
                         h.postDelayed(lp[0], 450);
                         return false;
                     case MotionEvent.ACTION_MOVE:
+                        if (!dragging[0]) {
+                            float mdx = ev.getRawX() - downRaw[0], mdy = ev.getRawY() - downRaw[1];
+                            int slop = android.view.ViewConfiguration.get(ctx).getScaledTouchSlop();
+                            if (mdx * mdx + mdy * mdy > slop * slop) h.removeCallbacksAndMessages(null);
+                            return false;
+                        }
                         if (dragging[0]) {
                             float rx = ev.getRawX(), ry = ev.getRawY();
                             moveFloating(rx, ry);

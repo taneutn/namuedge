@@ -57,6 +57,8 @@ public class EditActivity extends Activity {
     private View rightDragSlot;
     private ImageView rightFloating;
     private boolean searchOpen;
+    private final float[] downRaw = new float[2];
+    private int touchSlopPx = 24;
     private boolean dirty;
 
     @Override
@@ -75,6 +77,7 @@ public class EditActivity extends Activity {
                 workingFavorites.add(e.packageName);
             }
         }
+        touchSlopPx = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         setContentView(buildRoot());
         playEnterAnimation();
     }
@@ -373,6 +376,8 @@ public class EditActivity extends Activity {
         item.setGravity(Gravity.CENTER);
         item.setPadding(Ui.dp(this, 1), Ui.dp(this, 3), Ui.dp(this, 1), Ui.dp(this, 3));
         item.setBackground(Ui.clickable(0x00000000, 18f, this));
+        item.setClickable(true);
+        item.setLongClickable(true);
         item.setTag(index);
 
         FrameLayout iconBox = new FrameLayout(this);
@@ -404,6 +409,7 @@ public class EditActivity extends Activity {
                     rightDragTarget = index;
                     handler.removeCallbacksAndMessages(null);
                     final float[] down = {ev.getRawX(), ev.getRawY()};
+                    downRaw[0] = down[0]; downRaw[1] = down[1];
                     lp[0] = () -> startRightDrag(view, entry, down[0], down[1], dragging);
                     handler.postDelayed(lp[0], 420);
                     return false;
@@ -413,6 +419,10 @@ public class EditActivity extends Activity {
                         moveRightFloating(rx, ry);
                         updateRightDropTarget(rx, ry, view, index);
                         return true;
+                    }
+                    float mdx = ev.getRawX() - downRaw[0], mdy = ev.getRawY() - downRaw[1];
+                    if (mdx * mdx + mdy * mdy > touchSlopPx * touchSlopPx) {
+                        handler.removeCallbacksAndMessages(null);
                     }
                     return false;
                 case MotionEvent.ACTION_UP:
