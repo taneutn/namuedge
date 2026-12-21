@@ -468,7 +468,22 @@ public class PanelView extends FrameLayout {
         sv.addView(col, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         root.addView(sv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
-        List<AppRepository.AppEntry> apps = showAllApps ? AppRepository.load(ctx) : AppRepository.getFavoritesLayout(ctx);
+        List<AppRepository.AppEntry> apps;
+        if (showAllApps) {
+            apps = new ArrayList<>(AppRepository.load(ctx));
+        } else {
+            List<AppRepository.AppEntry> layout = AppRepository.getFavoritesLayout(ctx);
+            int lastNonNull = -1;
+            for (int i = 0; i < layout.size(); i++) if (layout.get(i) != null) lastNonNull = i;
+            int effective = Math.max(layout.size(), lastNonNull + 1);
+            int colsForRows = gridColumns();
+            int usedRows = Math.max(1, (effective + colsForRows - 1) / colsForRows);
+            usedRows = Math.min(usedRows, Prefs.getAppRows(ctx));
+            int slotCount = usedRows * colsForRows;
+            apps = new ArrayList<>(layout);
+            while (apps.size() < slotCount) apps.add(null);
+            if (apps.size() > slotCount) apps = new ArrayList<>(apps.subList(0, slotCount));
+        }
         int appCount = 0;
         for (AppRepository.AppEntry e : apps) if (e != null) appCount++;
         if (appCount == 0) {
@@ -550,7 +565,16 @@ public class PanelView extends FrameLayout {
         if (cols == 1) {
             for (int i = 0; i < apps.size(); i++) {
                 AppRepository.AppEntry e = apps.get(i);
-                View row = e == null ? new View(ctx) : makeAppListRow(e, i, draggable);
+                View row;
+                if (e == null) {
+                    row = new View(ctx);
+                    if (draggable) {
+                        row.setTag(i);
+                        panelDragCells.add(row);
+                    }
+                } else {
+                    row = makeAppListRow(e, i, draggable);
+                }
                 row.setTag(TAG_GRID_ROW);
                 parent.addView(row,
                         new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowH));
@@ -566,9 +590,13 @@ public class PanelView extends FrameLayout {
             rlp.bottomMargin = 0;
             parent.addView(row, rlp);
             for (int j = 0; j < cols; j++) {
-                AppRepository.AppEntry cellEntry = (i + j < apps.size()) ? apps.get(i + j) : null;
+                int idx = i + j;
+                AppRepository.AppEntry cellEntry = (idx < apps.size()) ? apps.get(idx) : null;
                 if (cellEntry != null) {
-                    row.addView(makeAppItem(cellEntry, i + j, draggable),
+                    row.addView(makeAppItem(cellEntry, idx, draggable),
+                            new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
+                } else if (draggable && idx < apps.size()) {
+                    row.addView(makeEmptyPanelCell(idx),
                             new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
                 } else {
                     row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
@@ -578,6 +606,21 @@ public class PanelView extends FrameLayout {
         }
     }
 
+    private View makeEmptyPanelCell(int index) {
+        FrameLayout cell = new FrameLayout(ctx);
+        cell.setTag(index);
+        FrameLayout iconBox = new FrameLayout(ctx);
+        int iconSize = gridIconSizePx();
+        int rowH = gridRowHeightPx();
+        iconSize = Math.min(iconSize, Math.max(Ui.dp(ctx, 22), rowH - Ui.dp(ctx, 26)));
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize);
+        ilp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+        ilp.topMargin = Ui.dp(ctx, 3);
+        cell.addView(iconBox, ilp);
+        panelIconBoxes.put(cell, iconBox);
+        panelDragCells.add(cell);
+        return cell;
+    }
     private View makeAppListRow(AppRepository.AppEntry entry, int index, boolean draggable) {
         float iconDp = Prefs.getIconSizeDp(ctx);
         int listIcon = Ui.dp(ctx, iconDp * 0.9f);
@@ -934,11 +977,14 @@ public class PanelView extends FrameLayout {
 
     private void reorderFavorites(int from, int to) {
         List<AppRepository.AppEntry> favs = new ArrayList<>(AppRepository.getFavoritesLayout(ctx));
-        if (from < 0 || to < 0 || from >= favs.size() || to >= favs.size()) return;
+        if (from < 0 || to < 0 || from >= favs.size()) return;
         AppRepository.AppEntry moved = favs.get(from);
         if (moved == null) return;
-        favs.set(from, favs.get(to));
+        while (favs.size() <= to) favs.add(null);
+        AppRepository.AppEntry target = favs.get(to);
         favs.set(to, moved);
+        favs.set(from, target);
+        while (!favs.isEmpty() && favs.get(favs.size() - 1) == null && favs.size() - 1 > to) favs.remove(favs.size() - 1);
         List<String> ordered = new ArrayList<>();
         for (AppRepository.AppEntry e : favs) ordered.add(e == null ? null : e.packageName);
         Prefs.setFavoritesList(ctx, ordered);
