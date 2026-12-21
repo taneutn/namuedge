@@ -99,6 +99,7 @@ public class PanelView extends FrameLayout {
     private final List<View> panelDragCells = new ArrayList<>();
     private ImageView panelDragFloating;
     private View panelDragSlot;
+    private final java.util.Map<View, FrameLayout> panelIconBoxes = new java.util.HashMap<>();
     private final float[] downRaw = new float[2];
     private View panelDragHover;
     private int panelDragTarget = -1;
@@ -401,7 +402,7 @@ public class PanelView extends FrameLayout {
 
     private int maxRowsContentHeight() {
         int rows = Prefs.getAppRows(ctx);
-        return rows * gridRowHeightPx() + Ui.dp(ctx, 14) + Ui.dp(ctx, 12);
+        return rows * gridRowHeightPx() + Ui.dp(ctx, 14) + Ui.dp(ctx, 24);
     }
     private int gridRowHeightPx() {
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
@@ -481,13 +482,14 @@ public class PanelView extends FrameLayout {
             col.addView(empty, lp);
         } else {
             panelDragCells.clear();
+            panelIconBoxes.clear();
             addAppGrid(col, apps);
             int colsNow = gridColumns();
             int rowsNeeded = Math.max(1, (apps.size() + colsNow - 1) / colsNow);
             int maxRows = Prefs.getAppRows(ctx);
             int showRows = Math.min(rowsNeeded, maxRows);
             int extra = (!showAllApps && appCount > 2) ? Ui.dp(ctx, 14) : 0;
-            setContentHeightPx(showRows * gridRowHeightPx() + extra + Ui.dp(ctx, 10));
+            setContentHeightPx(showRows * gridRowHeightPx() + extra + Ui.dp(ctx, 20));
             fitRowsToViewport(sv, col, null, 0);
         }
 
@@ -612,7 +614,10 @@ public class PanelView extends FrameLayout {
         item.setClickable(true);
 
         int iconSize = gridIconSizePx();
+        int rowH = gridRowHeightPx();
+        iconSize = Math.min(iconSize, Math.max(Ui.dp(ctx, 22), rowH - Ui.dp(ctx, 26)));
         FrameLayout iconBox = new FrameLayout(ctx);
+        panelIconBoxes.put(item, iconBox);
         if (entry.icon != null) {
             ImageView iv = new ImageView(ctx);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -646,6 +651,28 @@ public class PanelView extends FrameLayout {
     // Long-press drag reorder
     // ---------------------------------------------------------------------
 
+    private void stylePanelSlot(View cell, boolean hover) {
+        FrameLayout iconBox = panelIconBoxes.get(cell);
+        if (iconBox == null) return;
+        float radiusDp = Math.max(9f, iconBox.getLayoutParams().width * 0.22f / ctx.getResources().getDisplayMetrics().density);
+        if (hover) {
+            GradientDrawable g = Ui.rounded(0x334C9BFF, radiusDp, ctx);
+            g.setStroke(Ui.dp(ctx, 2), 0xFF4C9BFF);
+            iconBox.setBackground(g);
+        } else {
+            GradientDrawable g = Ui.rounded(0x00000000, radiusDp, ctx);
+            g.setStroke(Ui.dp(ctx, 1.5f), 0x66FFFFFF);
+            iconBox.setBackground(g);
+        }
+    }
+
+    private void showPanelGuides() {
+        for (View cell : panelDragCells) stylePanelSlot(cell, cell == panelDragHover);
+    }
+
+    private void clearPanelGuides() {
+        for (FrameLayout box : panelIconBoxes.values()) box.setBackground(null);
+    }
     private void attachPressDrag(View v, int index, AppRepository.AppEntry entry) {
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final boolean[] dragging = {false};
@@ -672,17 +699,15 @@ public class PanelView extends FrameLayout {
                 addView(fl);
                 panelDragFloating = fl;
                 moveFloating(rx, ry);
+                showPanelGuides();
             }
             private void clearFloating() {
                 if (panelDragFloating != null) {
                     removeView(panelDragFloating);
                     panelDragFloating = null;
                 }
-                if (panelDragSlot != null) {
-                    int rad = (gridColumns() == 1) ? 16 : 18;
-                    panelDragSlot.setBackground(Ui.clickable(0x00000000, rad, ctx));
-                    panelDragSlot = null;
-                }
+                panelDragSlot = null;
+                clearPanelGuides();
             }
             @Override public boolean onTouch(View view, MotionEvent ev) {
                 switch (ev.getActionMasked()) {
@@ -725,11 +750,10 @@ public class PanelView extends FrameLayout {
                                 }
                                 panelDragHover = hover;
                                 if (panelDragSlot != null && panelDragSlot != hover) {
-                                    int r0 = (gridColumns() == 1) ? 16 : 18;
-                                    panelDragSlot.setBackground(Ui.clickable(0x00000000, r0, ctx));
+                                    stylePanelSlot(panelDragSlot, false);
                                 }
                                 panelDragSlot = hover;
-                                hover.setBackground(Ui.roundedStroke(0x334C9BFF, 18f, 0xFF4C9BFF, 2f, ctx));
+                                stylePanelSlot(hover, true);
                                 animatePanelPreviewShift(index, target);
                             }
                             return true;
@@ -792,7 +816,9 @@ public class PanelView extends FrameLayout {
                     .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0.35f, 0.1f, 1f)).start();
         }
         panelDragHover = null;
+        panelDragSlot = null;
         panelDragTarget = -1;
+        clearPanelGuides();
     }
     private void startAppDrag(View view, int index, AppRepository.AppEntry entry) {
         if (showAllApps || index < 0) return;

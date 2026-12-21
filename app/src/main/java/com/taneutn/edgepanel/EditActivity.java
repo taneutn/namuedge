@@ -512,12 +512,19 @@ public class EditActivity extends Activity {
     private void styleSlot(View cell, boolean hover) {
         View inner = findSlotInner(cell);
         if (inner != null) {
-            GradientDrawable g = hover
-                    ? Ui.rounded(0x334C9BFF, 16f, this)
-                    : Ui.rounded(SLOT_EMPTY_BG_COLOR, 16f, this);
-            if (hover) g.setStroke(Ui.dp(this, 2), SLOT_HOVER_STROKE);
-            else g.setStroke(Ui.dp(this, rightDragging ? 1.5f : 1f), rightDragging ? SLOT_DRAG_STROKE : SLOT_EMPTY_STROKE);
-            inner.setBackground(g);
+            boolean emptySlot = cell instanceof ViewGroup && ((ViewGroup) cell).getChildCount() > 0
+                    && ((ViewGroup) cell).getChildAt(0) instanceof LinearLayout;
+            float radiusDp = Math.max(9f, inner.getLayoutParams().width * 0.22f / getResources().getDisplayMetrics().density);
+            if (hover || rightDragging || emptySlot) {
+                GradientDrawable g = hover
+                        ? Ui.rounded(0x334C9BFF, radiusDp, this)
+                        : Ui.rounded(SLOT_EMPTY_BG_COLOR, radiusDp, this);
+                if (hover) g.setStroke(Ui.dp(this, 2), SLOT_HOVER_STROKE);
+                else g.setStroke(Ui.dp(this, rightDragging ? 1.5f : 1f), rightDragging ? SLOT_DRAG_STROKE : SLOT_EMPTY_STROKE);
+                inner.setBackground(g);
+            } else {
+                inner.setBackground(null);
+            }
             cell.setBackground(Ui.clickable(0x00000000, 18f, this));
         } else {
             GradientDrawable g = hover
@@ -583,6 +590,7 @@ public class EditActivity extends Activity {
         ViewGroup vg = (ViewGroup) cell;
         if (vg.getChildCount() == 0) return null;
         View first = vg.getChildAt(0);
+        if (first instanceof FrameLayout) return first;
         if (first instanceof LinearLayout) {
             LinearLayout wrap = (LinearLayout) first;
             if (wrap.getChildCount() > 0 && wrap.getChildAt(0) instanceof FrameLayout) return wrap.getChildAt(0);
