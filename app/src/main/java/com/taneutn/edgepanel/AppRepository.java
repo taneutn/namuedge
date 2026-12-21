@@ -397,12 +397,12 @@ public final class AppRepository {
                 gv = pi.versionName + " (" + pi.getLongVersionCode() + ")";
             } catch (Throwable t) { gv = "not found"; }
             sb.append("Google app: ").append(gv).append('\n');
-            String assistantRole = "(unknown)";
+            String assistantRole = "(skipped)";
             try {
                 android.app.role.RoleManager rm = (android.app.role.RoleManager) ctx.getSystemService(Context.ROLE_SERVICE);
-                if (rm != null) assistantRole = String.valueOf(rm.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT));
+                if (rm != null) assistantRole = "isRoleHeld(caller)=" + rm.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT);
             } catch (Throwable t) { assistantRole = "(error " + t + ")"; }
-            sb.append("ASSISTANT role held: ").append(assistantRole).append('\n');
+            sb.append("ASSISTANT role (caller check): ").append(assistantRole).append('\n');
             sb.append("secure assistant: ").append(secureSetting(ctx, "assistant")).append('\n');
             sb.append("secure voice_interaction_service: ").append(secureSetting(ctx, "voice_interaction_service")).append('\n');
             boolean visNull = true;
