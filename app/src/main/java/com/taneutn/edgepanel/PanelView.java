@@ -727,7 +727,7 @@ public class PanelView extends FrameLayout {
     private void showEditOverlayImpl() {
         hideEditOverlay();
         editOverlay = new FrameLayout(ctx);
-        editOverlay.setBackgroundColor(0xE6101116);
+        editOverlay.setBackgroundColor(0xF2101116);
 
         LinearLayout root = Ui.horizontal(ctx);
         root.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16));
@@ -736,11 +736,17 @@ public class PanelView extends FrameLayout {
         LinearLayout leftCard = Ui.vertical(ctx);
         leftCard.setBackground(Ui.rounded(0x00000000, 20f, ctx));
         leftCard.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10));
-        leftCard.setElevation(Ui.dp(ctx, 8));
 
-        TextView leftTitle = Ui.text(ctx, "추가할 앱", 15f, Ui.TEXT, true);
-        leftTitle.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 6));
-        leftCard.addView(leftTitle);
+        LinearLayout headerRow = Ui.horizontal(ctx);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView leftTitle = Ui.text(ctx, "앱", 20f, Ui.TEXT, true);
+        headerRow.addView(leftTitle, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        TextView done = Ui.pillButton(ctx, "완료", Ui.ACCENT, Color.WHITE);
+        done.setOnClickListener(v -> exitEditMode(true));
+        headerRow.addView(done, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams hrlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        hrlp.bottomMargin = Ui.dp(ctx, 10);
+        leftCard.addView(headerRow, hrlp);
 
         // Search bar (One UI style: small -> expands with gradient glow on focus)
         FrameLayout searchContainer = new FrameLayout(ctx);
@@ -797,38 +803,28 @@ public class PanelView extends FrameLayout {
 
         // grid columns based on left width
         int screenWdp = (int) (ctx.getResources().getDisplayMetrics().widthPixels / ctx.getResources().getDisplayMetrics().density);
-        int leftWidthDp = (screenWdp - 36) / 2;
+        int leftWidthDp = (int) ((screenWdp - 36) * 1.6f / 2.6f);
         int iconDp = (int) Prefs.getIconSizeDp(ctx);
-        int colSpacing = Ui.dp(ctx, 8);
         int cols = Math.max(1, (leftWidthDp - 20) / (iconDp + 12));
         if (cols > 6) cols = 6;
         final int gridCols = cols;
 
         LinearLayout rightCard = Ui.vertical(ctx);
-        rightCard.setBackground(Ui.rounded(0xCC3A3F42, 24f, ctx));
-        rightCard.setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 10));
-        rightCard.setElevation(Ui.dp(ctx, 8));
-
-        TextView rightTitle = Ui.text(ctx, "패널 앱", 15f, Ui.TEXT, true);
-        rightTitle.setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 2), Ui.dp(ctx, 4), Ui.dp(ctx, 6));
-        rightCard.addView(rightTitle);
-
-        TextView done = Ui.pillButton(ctx, "완료", Ui.ACCENT, Color.WHITE);
-        done.setOnClickListener(v -> exitEditMode(true));
-        LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        doneLp.gravity = Gravity.END;
-        doneLp.bottomMargin = Ui.dp(ctx, 6);
-        rightCard.addView(done, doneLp);
+        rightCard.setBackground(Ui.rounded(0xCC3A3F42, 28f, ctx));
+        rightCard.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 14), Ui.dp(ctx, 12), Ui.dp(ctx, 14));
+        rightCard.setElevation(Ui.dp(ctx, 10));
 
         ScrollView rightScroll = makeScroll();
         LinearLayout rightList = Ui.vertical(ctx);
         rightScroll.addView(rightList, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         rightCard.addView(rightScroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f);
-        cardLp.setMargins(Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6), 0);
-        root.addView(leftCard, cardLp);
-        root.addView(rightCard, cardLp);
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.6f);
+        leftLp.setMargins(Ui.dp(ctx, 4), 0, Ui.dp(ctx, 6), 0);
+        root.addView(leftCard, leftLp);
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.0f);
+        rightLp.setMargins(Ui.dp(ctx, 6), Ui.dp(ctx, 8), Ui.dp(ctx, 4), Ui.dp(ctx, 8));
+        root.addView(rightCard, rightLp);
 
         editOverlay.addView(root, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(editOverlay, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -894,7 +890,6 @@ public class PanelView extends FrameLayout {
 
         rebuild.run();
     }
-
     private AppRepository.AppEntry findApp(String pkg) {
         for (AppRepository.AppEntry e : AppRepository.load(ctx)) {
             if (e.packageName.equals(pkg)) return e;
@@ -960,6 +955,18 @@ public class PanelView extends FrameLayout {
             fb.setBackground(Ui.rounded(Ui.ACCENT, 12f, ctx));
             iconBox.addView(fb, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
+        if (!addMode) {
+            TextView badge = Ui.text(ctx, "−", 12f, Color.WHITE, true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(Ui.circle(0xFFE53935, ctx));
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(Ui.dp(ctx, 20), Ui.dp(ctx, 20));
+            blp.gravity = Gravity.TOP | Gravity.START;
+            badge.setOnClickListener(v -> {
+                workingFavorites.remove(entry.packageName);
+                rebuild.run();
+            });
+            iconBox.addView(badge, blp);
+        }
         cell.addView(iconBox, new LinearLayout.LayoutParams(iconSize, iconSize));
 
         TextView label = Ui.text(ctx, entry.label == null ? "" : entry.label, 11f, Ui.TEXT, false);
@@ -975,19 +982,8 @@ public class PanelView extends FrameLayout {
             else workingFavorites.remove(entry.packageName);
             rebuild.run();
         });
-        if (!addMode) {
-            TextView badge = Ui.text(ctx, "−", 14f, 0xFFFF6B6B, true);
-            badge.setGravity(Gravity.CENTER);
-            badge.setPadding(Ui.dp(ctx, 6), Ui.dp(ctx, 2), Ui.dp(ctx, 6), Ui.dp(ctx, 2));
-            badge.setOnClickListener(v -> {
-                workingFavorites.remove(entry.packageName);
-                rebuild.run();
-            });
-            cell.addView(badge, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-        }
         return cell;
     }
-
     private int lerpColor(int c1, int c2, float t) {
         int a1 = (c1 >> 24) & 0xFF, r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
         int a2 = (c2 >> 24) & 0xFF, r2 = (c2 >> 16) & 0xFF, g2 = (c2 >> 8) & 0xFF, b2 = c2 & 0xFF;
