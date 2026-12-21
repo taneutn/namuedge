@@ -42,6 +42,9 @@ public class EditActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int gridCols = 4;
     private int rightCols = 2;
+    private FrameLayout rootView;
+    private ImageView rightFloating;
+    private View rightSlot;
     private boolean dirty;
 
     @Override
@@ -65,6 +68,7 @@ public class EditActivity extends Activity {
 
     private View buildRoot() {
         FrameLayout root = new FrameLayout(this);
+        rootView = root;
         root.setBackgroundColor(0xFF101116);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -138,7 +142,7 @@ public class EditActivity extends Activity {
         int screenWdp = (int) (screenW / getResources().getDisplayMetrics().density);
         int panelWidthDp = Math.max(170, Math.min(260, screenWdp * 34 / 100));
         int panelWidthPx = Ui.dp(this, panelWidthDp);
-        int leftWidthDp = screenWdp - 24 - panelWidthDp;
+        int leftWidthDp = screenWdp - 24 - 10 - panelWidthDp - 20 - 6;
         int iconDp = (int) Prefs.getIconSizeDp(this);
         gridCols = Math.max(1, (leftWidthDp - 20) / (iconDp + 22));
         if (gridCols > 7) gridCols = 7;
@@ -220,11 +224,13 @@ public class EditActivity extends Activity {
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rlp.bottomMargin = Ui.dp(this, 6);
             leftList.addView(row, rlp);
+            int cellH = Ui.dp(this, Prefs.getIconSizeDp(this) + 38);
+            rlp.height = cellH;
             for (int j = 0; j < gridCols; j++) {
                 if (i + j < avail.size()) {
-                    row.addView(makeLeftCell(avail.get(i + j)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(makeLeftCell(avail.get(i + j)), new LinearLayout.LayoutParams(0, cellH, 1f));
                 } else {
-                    row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+                    row.addView(new View(this), new LinearLayout.LayoutParams(0, cellH, 1f));
                 }
             }
         }
@@ -310,29 +316,47 @@ public class EditActivity extends Activity {
                     rightDragIndex = index;
                     rightDragTarget = index;
                     handler.removeCallbacksAndMessages(null);
+                    final float[] down = {ev.getRawX(), ev.getRawY()};
                     lp[0] = () -> {
                         dragging[0] = true;
                         rightDragHover = view;
-                        view.setAlpha(0.35f);
+                        view.setAlpha(0.25f);
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                         if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(true);
+                        ImageView fl = new ImageView(EditActivity.this);
+                        if (entry.icon != null) fl.setImageDrawable(entry.icon);
+                        fl.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        int fs = Ui.dp(EditActivity.this, 54);
+                        fl.setElevation(Ui.dp(EditActivity.this, 18));
+                        fl.setLayoutParams(new FrameLayout.LayoutParams(fs, fs));
+                        rootView.addView(fl);
+                        rightFloating = fl;
+                        fl.setX(down[0] - fs / 2f);
+                        fl.setY(down[1] - fs / 2f);
                     };
                     handler.postDelayed(lp[0], 450);
                     return false;
                 case MotionEvent.ACTION_MOVE:
                     if (dragging[0]) {
                         float rx = ev.getRawX(), ry = ev.getRawY();
+                        if (rightFloating != null) {
+                            rightFloating.setX(rx - rightFloating.getWidth() / 2f);
+                            rightFloating.setY(ry - rightFloating.getHeight() / 2f);
+                        }
                         for (View c : rightCells) {
                             int[] loc = new int[2];
                             c.getLocationOnScreen(loc);
                             if (rx >= loc[0] && rx <= loc[0] + c.getWidth() && ry >= loc[1] && ry <= loc[1] + c.getHeight()) {
                                 Object tag = c.getTag();
-                                if (tag instanceof Integer) rightDragTarget = (Integer) tag;
-                                if (rightDragTarget != index) {
+                                int tgt = tag instanceof Integer ? (Integer) tag : index;
+                                if (tgt != rightDragTarget) {
+                                    rightDragTarget = tgt;
                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                                     if (rightDragHover != null && rightDragHover != view) rightDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
                                     rightDragHover = c;
-                                    c.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start();
+                                    if (rightSlot != null && rightSlot != c) rightSlot.setBackground(Ui.clickable(0x00000000, 18f, EditActivity.this));
+                                    rightSlot = c;
+                                    c.setBackground(Ui.roundedStroke(0x334C9BFF, 18f, 0xFF4C9BFF, 2f, EditActivity.this));
                                     animateRightPreviewShift(index, rightDragTarget);
                                 }
                                 break;
@@ -348,6 +372,14 @@ public class EditActivity extends Activity {
                         dragging[0] = false;
                         view.setAlpha(1f);
                         if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
+                        if (rightFloating != null) {
+                            rootView.removeView(rightFloating);
+                            rightFloating = null;
+                        }
+                        if (rightSlot != null) {
+                            rightSlot.setBackground(Ui.clickable(0x00000000, 18f, EditActivity.this));
+                            rightSlot = null;
+                        }
                         for (View c2 : rightCells) {
                             c2.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(160)
                                     .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0.35f, 0.1f, 1f)).start();

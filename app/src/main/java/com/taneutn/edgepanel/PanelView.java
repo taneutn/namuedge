@@ -97,6 +97,8 @@ public class PanelView extends FrameLayout {
     private int editDragFrom = -1;
     private boolean navGesturesBlocked;
     private final List<View> panelDragCells = new ArrayList<>();
+    private ImageView panelDragFloating;
+    private View panelDragSlot;
     private View panelDragHover;
     private int panelDragTarget = -1;
     private View editDragHover;
@@ -573,7 +575,7 @@ public class PanelView extends FrameLayout {
         }
 
         row.setOnClickListener(v -> cb.launchApp(entry));
-        if (draggable) attachPressDrag(row, index);
+        if (draggable) attachPressDrag(row, index, entry);
         return row;
     }
 
@@ -612,7 +614,7 @@ public class PanelView extends FrameLayout {
         item.addView(label, llp);
 
         item.setOnClickListener(v -> cb.launchApp(entry));
-        if (draggable) attachPressDrag(item, index);
+        if (draggable) attachPressDrag(item, index, entry);
         return item;
     }
 
@@ -620,29 +622,58 @@ public class PanelView extends FrameLayout {
     // Long-press drag reorder
     // ---------------------------------------------------------------------
 
-    private void attachPressDrag(View v, int index) {
+    private void attachPressDrag(View v, int index, AppRepository.AppEntry entry) {
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final boolean[] dragging = {false};
         final Runnable[] lp = new Runnable[1];
         v.setOnTouchListener(new View.OnTouchListener() {
+            private void moveFloating(float rx, float ry) {
+                if (panelDragFloating == null) return;
+                panelDragFloating.setX(rx - panelDragFloating.getWidth() / 2f);
+                panelDragFloating.setY(ry - panelDragFloating.getHeight() / 2f);
+            }
+            private void startDrag(float rx, float ry) {
+                dragging[0] = true;
+                panelDragHover = v;
+                v.setAlpha(0.25f);
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                int size = Ui.dp(ctx, 54);
+                ImageView fl = new ImageView(ctx);
+                if (entry.icon != null) fl.setImageDrawable(entry.icon);
+                fl.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                fl.setElevation(Ui.dp(ctx, 18));
+                fl.setAlpha(0.95f);
+                fl.setLayoutParams(new FrameLayout.LayoutParams(size, size));
+                addView(fl);
+                panelDragFloating = fl;
+                moveFloating(rx, ry);
+            }
+            private void clearFloating() {
+                if (panelDragFloating != null) {
+                    removeView(panelDragFloating);
+                    panelDragFloating = null;
+                }
+                if (panelDragSlot != null) {
+                    int rad = (gridColumns() == 1) ? 16 : 18;
+                    panelDragSlot.setBackground(Ui.clickable(0x00000000, rad, ctx));
+                    panelDragSlot = null;
+                }
+            }
             @Override public boolean onTouch(View view, MotionEvent ev) {
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         dragging[0] = false;
                         panelDragTarget = index;
                         h.removeCallbacksAndMessages(null);
-                        lp[0] = () -> {
-                            dragging[0] = true;
-                            panelDragHover = view;
-                            view.setAlpha(0.35f);
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                            if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(true);
-                        };
+                        final float[] down = {ev.getRawX(), ev.getRawY()};
+                        lp[0] = () -> startDrag(down[0], down[1]);
                         h.postDelayed(lp[0], 450);
                         return false;
                     case MotionEvent.ACTION_MOVE:
                         if (dragging[0]) {
                             float rx = ev.getRawX(), ry = ev.getRawY();
+                            moveFloating(rx, ry);
                             int target = index;
                             View hover = null;
                             for (View c : panelDragCells) {
@@ -655,14 +686,19 @@ public class PanelView extends FrameLayout {
                                     break;
                                 }
                             }
-                            if (hover != null && target != index && target != panelDragTarget) {
+                            if (hover != null && target != panelDragTarget) {
                                 panelDragTarget = target;
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                                 if (panelDragHover != null && panelDragHover != view) {
                                     panelDragHover.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
                                 }
                                 panelDragHover = hover;
-                                hover.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start();
+                                if (panelDragSlot != null && panelDragSlot != hover) {
+                                    int r0 = (gridColumns() == 1) ? 16 : 18;
+                                    panelDragSlot.setBackground(Ui.clickable(0x00000000, r0, ctx));
+                                }
+                                panelDragSlot = hover;
+                                hover.setBackground(Ui.roundedStroke(0x334C9BFF, 18f, 0xFF4C9BFF, 2f, ctx));
                                 animatePanelPreviewShift(index, target);
                             }
                             return true;
@@ -677,6 +713,7 @@ public class PanelView extends FrameLayout {
                             if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
                             int from = index;
                             int to = panelDragTarget;
+                            clearFloating();
                             resetPanelDragVisuals(view);
                             if (ev.getActionMasked() == MotionEvent.ACTION_UP && to >= 0 && to != from) {
                                 reorderFavorites(from, to);
@@ -691,7 +728,6 @@ public class PanelView extends FrameLayout {
         v.setTag(index);
         panelDragCells.add(v);
     }
-
     private void animatePanelPreviewShift(int from, int to) {
         int cols = Math.max(1, gridColumns());
         for (View cell : panelDragCells) {
