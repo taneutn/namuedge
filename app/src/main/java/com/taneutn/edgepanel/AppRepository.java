@@ -206,9 +206,26 @@ public final class AppRepository {
 
     private static boolean hiddenApiExempted = false;
 
+    private static String hiddenApiBypassError = "(not tried)";
+
     /** Exempt this process from hidden API restrictions so system-service reflection works (MiCTS approach). */
     private static boolean bypassHiddenApi() {
         if (hiddenApiExempted) return true;
+        // 1) LSPosed HiddenApiBypass (Unsafe based, supports Android 9-17; stable against meta-reflection blocks)
+        try {
+            boolean ok = org.lsposed.hiddenapibypass.HiddenApiBypass.setHiddenApiExemptions("L");
+            android.util.Log.i(CTS_TAG, "HiddenApiBypass.setHiddenApiExemptions -> " + ok);
+            if (ok) {
+                hiddenApiExempted = true;
+                hiddenApiBypassError = "(none)";
+                return true;
+            }
+            hiddenApiBypassError = "setHiddenApiExemptions returned false";
+        } catch (Throwable t) {
+            hiddenApiBypassError = t.toString();
+            android.util.Log.e(CTS_TAG, "HiddenApiBypass failed", t);
+        }
+        // 2) Legacy double-reflection VMRuntime fallback
         try {
             java.lang.reflect.Method forName = Class.class.getDeclaredMethod("forName", String.class);
             java.lang.reflect.Method getDeclaredMethod = Class.class.getDeclaredMethod("getDeclaredMethod", String.class, Class[].class);
@@ -218,10 +235,11 @@ public final class AppRepository {
             Object vmRuntime = getRuntime.invoke(null);
             setHiddenApiExemptions.invoke(vmRuntime, new Object[]{new String[]{"L"}});
             hiddenApiExempted = true;
-            android.util.Log.i(CTS_TAG, "hidden API exemptions applied (VMRuntime)");
+            hiddenApiBypassError = "legacy VMRuntime fallback used";
+            android.util.Log.i(CTS_TAG, "hidden API exemptions applied (legacy VMRuntime)");
             return true;
         } catch (Throwable t) {
-            android.util.Log.e(CTS_TAG, "hidden API exemption failed", t);
+            android.util.Log.e(CTS_TAG, "legacy hidden API exemption failed", t);
             return false;
         }
     }
@@ -229,19 +247,38 @@ public final class AppRepository {
     private static String describeMethods(Class<?> cls) {
         StringBuilder sb = new StringBuilder();
         try {
+            java.util.Set<String> seen = new java.util.HashSet<>();
             for (java.lang.reflect.Method m : cls.getMethods()) {
                 if (!m.getName().contains("showSessionFromSession")) continue;
-                sb.append(m.getName()).append('(');
-                Class<?>[] pt = m.getParameterTypes();
-                for (int i = 0; i < pt.length; i++) {
-                    if (i > 0) sb.append(", ");
-                    sb.append(pt[i].getSimpleName());
-                }
-                sb.append(") : ").append(m.getReturnType().getSimpleName()).append('\n');
+                String d = signatureOf(m);
+                if (seen.add(d)) sb.append(d).append('\n');
             }
+            try {
+                for (java.lang.reflect.Executable e : org.lsposed.hiddenapibypass.HiddenApiBypass.getDeclaredMethods(cls)) {
+                    if (!e.getName().contains("showSessionFromSession")) continue;
+                    String d = signatureOf(e);
+                    if (seen.add(d)) sb.append(d).append(" [via HiddenApiBypass]\n");
+                }
+            } catch (Throwable t) {
+                sb.append("HiddenApiBypass list error: ").append(t).append('\n');
+            }
+            if (sb.length() == 0) sb.append("(no showSessionFromSession method visible)\n");
         } catch (Throwable t) {
             sb.append("method list error: ").append(t).append('\n');
         }
+        return sb.toString();
+    }
+
+    private static String signatureOf(java.lang.reflect.Executable m) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(m.getName()).append('(');
+        Class<?>[] pt = m.getParameterTypes();
+        for (int i = 0; i < pt.length; i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(pt[i].getSimpleName());
+        }
+        sb.append(')');
+        if (m instanceof java.lang.reflect.Method) sb.append(" : ").append(((java.lang.reflect.Method) m).getReturnType().getSimpleName());
         return sb.toString();
     }
 
@@ -259,15 +296,27 @@ public final class AppRepository {
             bundle.putInt("omni.entry_point", 1);
             bundle.putBoolean("micts_trigger", true);
             Class<?> serviceManager = Class.forName("android.os.ServiceManager");
-            java.lang.reflect.Method getService = serviceManager.getMethod("getService", String.class);
-            IBinder vis = (IBinder) getService.invoke(null, "voiceinteraction");
+            IBinder vis = null;
+            try {
+                java.lang.reflect.Method getService = serviceManager.getMethod("getService", String.class);
+                vis = (IBinder) getService.invoke(null, "voiceinteraction");
+            } catch (Throwable reflErr) {
+                android.util.Log.w(CTS_TAG, "ServiceManager.getService reflection failed, using HiddenApiBypass", reflErr);
+                vis = (IBinder) org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(serviceManager, null, "getService", "voiceinteraction");
+            }
             if (vis == null) {
                 android.util.Log.w(CTS_TAG, "ServiceManager.getService(voiceinteraction) returned null");
                 return false;
             }
             Class<?> iVimsClass = Class.forName("com.android.internal.app.IVoiceInteractionManagerService");
             Class<?> stub = Class.forName("com.android.internal.app.IVoiceInteractionManagerService$Stub");
-            Object vims = stub.getMethod("asInterface", IBinder.class).invoke(null, vis);
+            Object vims;
+            try {
+                vims = stub.getMethod("asInterface", IBinder.class).invoke(null, vis);
+            } catch (Throwable reflErr) {
+                android.util.Log.w(CTS_TAG, "Stub.asInterface reflection failed, using HiddenApiBypass", reflErr);
+                vims = org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(stub, null, "asInterface", vis);
+            }
             if (vims == null) {
                 android.util.Log.w(CTS_TAG, "IVoiceInteractionManagerService.asInterface returned null");
                 return false;
@@ -286,18 +335,35 @@ public final class AppRepository {
                     chosen = m;
                 }
             }
-            if (chosen == null) {
-                android.util.Log.e(CTS_TAG, "showSessionFromSession method not found. Available:\n" + describeMethods(iVimsClass));
-                return false;
-            }
-            Object r;
-            if (chosen.getParameterTypes().length == 4) {
-                r = chosen.invoke(vims, null, bundle, 7, "hyperOS_home");
+            Object r = null;
+            if (chosen != null) {
+                if (chosen.getParameterTypes().length == 4) {
+                    r = chosen.invoke(vims, null, bundle, 7, "hyperOS_home");
+                } else {
+                    r = chosen.invoke(vims, null, bundle, 7);
+                }
+                android.util.Log.i(CTS_TAG, "showSessionFromSession via reflection " + chosen + " returned " + r);
             } else {
-                r = chosen.invoke(vims, null, bundle, 7);
+                android.util.Log.w(CTS_TAG, "showSessionFromSession not visible via reflection; trying HiddenApiBypass.invoke. Methods:\n" + describeMethods(iVimsClass));
+                String[] argSets = new String[]{"4", "3"};
+                for (String set : argSets) {
+                    try {
+                        if ("4".equals(set)) {
+                            r = org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(iVimsClass, vims,
+                                    "showSessionFromSession", null, bundle, 7, "hyperOS_home");
+                        } else {
+                            r = org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(iVimsClass, vims,
+                                    "showSessionFromSession", null, bundle, 7);
+                        }
+                        android.util.Log.i(CTS_TAG, "showSessionFromSession via HiddenApiBypass(" + set + "-arg) returned " + r);
+                        break;
+                    } catch (NoSuchMethodException nsme) {
+                        android.util.Log.w(CTS_TAG, "HiddenApiBypass invoke " + set + "-arg: no such method");
+                    }
+                }
             }
             boolean ok = Boolean.TRUE.equals(r);
-            android.util.Log.i(CTS_TAG, "showSessionFromSession via " + chosen + " returned " + r
+            android.util.Log.i(CTS_TAG, "showSessionFromSession result=" + r + " ok=" + ok
                     + " (sdk=" + android.os.Build.VERSION.SDK_INT + ", " + (SystemClock.elapsedRealtime() - t0) + "ms)");
             return ok;
         } catch (java.lang.reflect.InvocationTargetException ite) {
